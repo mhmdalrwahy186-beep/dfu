@@ -30,6 +30,19 @@ Write-Host '  Aegis installer - multi-agent trading + MT5 (DEMO only)' -Foregrou
 Write-Host '=========================================================' -ForegroundColor Cyan
 if (-not (Test-Path (Join-Path $Backend 'requirements.txt'))) { Fail "Run this from the trading-platform\windows folder (backend not found at $Backend)." }
 
+# Windows limits file paths to 260 characters unless Long Paths is enabled, and OneDrive
+# locks/syncs the thousands of package files. Both break the install, so check first.
+$longPaths = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -ErrorAction SilentlyContinue).LongPathsEnabled -eq 1
+if ($Root -match 'OneDrive') {
+    Fail ("The project is inside OneDrive ($Root).`n    OneDrive syncs and locks package files, which breaks the install.`n" +
+          "    Fix: extract the ZIP again directly into C:\ and rename the folder to 'aegis',`n" +
+          "    so this file is at C:\aegis\trading-platform\windows\install.bat - then run it from there.")
+}
+if (-not $longPaths -and $Root.Length -gt 80) {
+    Fail ("The folder path is too long for Windows ($($Root.Length) characters): $Root`n" +
+          "    Fix: move the project to a short path, e.g. C:\aegis\trading-platform, and run install.bat from there.")
+}
+
 # ---------------------------------------------------------------- 1. Python 3.12
 Step 'Checking Python 3.12'
 $PyCmd = $null
