@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 
 from app import runtime as runtime_mod
 from app.api.auth_routes import router as auth_router
+from app.api.mt5_routes import router as mt5_router
 from app.api.routes import api
 from app.api.ws import router as ws_router
 from app.config import get_settings
@@ -48,7 +49,7 @@ def create_app(provider=None, llm=None, start_runtime: bool = True) -> FastAPI:
     app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute,
                        login_per_minute=settings.login_rate_limit_per_minute)
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
-                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type", "x-csrf-token"])
+                       allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["content-type", "x-csrf-token", "x-bridge-token"])
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_: Request, exc: RequestValidationError):
@@ -61,6 +62,7 @@ def create_app(provider=None, llm=None, start_runtime: bool = True) -> FastAPI:
 
     app.include_router(auth_router)
     app.include_router(api)
+    app.include_router(mt5_router)
     app.include_router(ws_router)
     return app
 

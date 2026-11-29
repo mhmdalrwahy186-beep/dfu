@@ -1,5 +1,7 @@
 "use client";
 import { useState } from "react";
+import { ExecutionControl } from "@/components/execution-control";
+import { MT5Setup } from "@/components/mt5-setup";
 import { Badge, Button, Card, ErrorNote, Field, Input, PageHeader, Select, Table, Td } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -30,6 +32,8 @@ export default function Settings() {
       <PageHeader title={t("nav_settings")} subtitle="Secret API keys are configured on the server (environment / secret manager) and are never sent to the browser." />
       <ErrorNote error={err} />{msg && <p className="text-xs text-good">{msg}</p>}
       <div className="grid gap-4 xl:grid-cols-2">
+        <Card title={t("executionMode")}><ExecutionControl /></Card>
+        <MT5Setup />
         <Card title="Preferences">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t("language")}><Select className="w-full" value={lang} onChange={(e) => setLang(e.target.value as "en" | "ar")} options={[{ value: "en", label: "English" }, { value: "ar", label: "العربية" }]} /></Field>

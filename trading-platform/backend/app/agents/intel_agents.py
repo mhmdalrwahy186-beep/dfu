@@ -21,9 +21,14 @@ def base_asset(symbol: str) -> str:
     return symbol
 
 
+METALS = {"XAU", "XAG", "XPT", "XPD"}
+
+
 def relevant(items, symbol: str, hours: int, now, include_macro=True):
     asset = base_asset(symbol)
-    tags = {asset} | ({"CRYPTO", "USD"} if include_macro else set())
+    macro = {"USD"} if asset in METALS or (len(symbol) == 6 and symbol.isalpha() and asset not in ("BTC", "ETH", "SOL", "BNB", "XRP")) \
+        else {"CRYPTO", "USD"}
+    tags = {asset} | (macro if include_macro else set())
     cutoff = now - timedelta(hours=hours)
     return [i for i in items if set(i.assets) & tags and (i.published_at or i.retrieved_at) >= cutoff]
 
@@ -174,12 +179,15 @@ class SentimentAgent(BaseAgent):
     agent_id, name = "07", "Market Sentiment"
     specialization = "Fear & Greed, funding, open interest, news/social sentiment, crowd extremes"
     directional = "optional"
-    data_sources = ["Fear & Greed index", "perpetual funding rate", "open interest", "news/X sentiment"]
+    integration = "news"  # used by non-crypto policies (required_if_configured): sentiment then comes from news/X
+    data_sources = ["Fear & Greed index (crypto only)", "perpetual funding rate", "open interest", "news/X sentiment"]
     default_params = {"extreme_greed": 80, "extreme_fear": 20, "crowded_funding": 0.0005}
 
     async def analyze(self, ctx):
         prm = self.params(ctx)
-        fg, fr_rate = ctx.intel.fear_greed, ctx.market.funding_rate
+        crypto = ctx.market.asset_class == "crypto"
+        fg = ctx.intel.fear_greed if crypto else None  # the Fear & Greed index measures crypto sentiment only
+        fr_rate = ctx.market.funding_rate
         organic = [p for p in ctx.intel.posts if not p.metrics.get("coordinated")
                    and p.verification_status not in ("FALSE", "MISLEADING")]
         texts = relevant(ctx.intel.news, ctx.proposal.symbol, 24, ctx.now) + relevant(organic, ctx.proposal.symbol, 12, ctx.now)

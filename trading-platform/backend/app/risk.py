@@ -111,6 +111,9 @@ def estimate_slippage_pct(book: OrderBook | None, side: str, qty: float) -> floa
     """Walk the book to estimate average fill vs. mid for a market order of `qty`."""
     if book is None or not book.mid:
         return None
+    if not book.depth_available:
+        # Top-of-book only: model slippage as half the spread with a 0.02% floor (stated in agent evidence).
+        return max((book.spread_pct or 0) * 100 / 2, 0.02)
     levels = book.asks if side == "buy" else book.bids
     remaining, cost = qty, 0.0
     for price, size in levels:

@@ -23,11 +23,12 @@ async def activate_kill_switch(rt, reason: str, by: str = "system", policy: str 
     if ks.get("active"):
         return ks
     policy = policy or ks.get("policy") or "keep_protective"
-    cancelled = rt.execution.cancel_pending_entries()
+    cancelled = rt.execution.cancel_pending_entries() + rt.mt5.cancel_pending()
     ks = {"active": True, "reason": reason, "activated_at": datetime.now(UTC).isoformat(), "activated_by": by,
           "policy": policy, "cancelled_entry_orders": cancelled}
     closed = []
     if policy == "close_all":
+        ks["mt5_close_commands"] = rt.mt5.queue_close_all()
         with session_scope() as s:
             acct = get_paper_account(s, rt.settings.paper_starting_balance)
             ids = [(p.id, p.symbol) for p in open_positions(s, acct.id)]
@@ -76,8 +77,29 @@ class Monitor:
         prices, books = await self._prices()
         if prices:
             await self.rt.execution.manage(prices, books)
+        rt = self.rt
+        rt.router.expire_manual()
+        rt.mt5.expire_commands()
+        closed, unexpected = rt.mt5.reconcile()
+        for e in closed:
+            bus.publish("position.closed", e)
+            cat = "stop_loss" if e["reason"] == "stop_loss" else "take_profit" if e["reason"] == "take_profit" else "position_closed"
+            await rt.notifier.notify(cat, f"MT5 demo position closed: {e['symbol']} ({e['reason']})",
+                                     f"Exit {e['exit_price']}, P&L {e['pnl']:+.2f} (demo account).")
+        if unexpected and not state.kill_switch_active():
+            state.risk_event("unexpected_orders", "critical", f"Unexpected MT5 positions with Aegis magic: {unexpected}")
+            await activate_kill_switch(rt, f"unexpected MT5 positions detected: {unexpected}")
 
     async def snapshot_equity(self) -> None:
+        from app.models import EquitySnapshot
+
+        if self.rt.router.venue == "mt5" and self.rt.mt5_store.account:
+            info = self.rt.mt5_store.account
+            with session_scope() as s:
+                acct = self.rt.mt5.account_row(s)
+                s.add(EquitySnapshot(account_id=acct.id, equity=float(info.get("equity") or 0),
+                                     cash=float(info.get("balance") or 0), exposure=0.0))
+            return
         prices, _ = await self._prices()
         res = self.rt.execution.snapshot_equity({k: v["last"] for k, v in prices.items()})
         if not res["reconciliation"]["ok"]:
@@ -100,6 +122,12 @@ class Monitor:
                                                             Order.status.in_(["new", "partially_filled"]))))
             have_positions = bool(positions)
             missing_price = [p.symbol for p in positions if p.symbol not in prices]
+        if rt.router.venue == "mt5":
+            with session_scope() as s:
+                pf = rt.mt5.portfolio(s)
+            if rt.mt5_store.account:  # safety limits apply to the MT5 account equity
+                daily, dd = pf.daily_pnl_pct, pf.drawdown_pct
+            rec = {"ok": True, "difference": 0.0}  # MT5 balances are authoritative at the broker
         if daily <= -cfg.max_daily_loss_pct:
             problems.append(f"daily loss {daily:.2f}% exceeded limit {cfg.max_daily_loss_pct}%")
         if dd >= cfg.max_drawdown_pct:

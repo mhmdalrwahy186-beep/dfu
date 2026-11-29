@@ -28,7 +28,10 @@ def _recent(dt: datetime | None, minutes: int) -> bool:
 class Runtime:
     def __init__(self, settings, provider=None, llm: LLMManager | None = None):
         self.settings = settings
-        self.market = MarketDataService(provider or build_provider(settings), settings.stale_data_seconds)
+        from app.mt5.store import BridgeStore
+
+        self.mt5_store = getattr(provider, "store", None) or BridgeStore(settings.mt5_bridge_stale_seconds)
+        self.market = MarketDataService(provider or build_provider(settings, self.mt5_store), settings.stale_data_seconds)
         self.news = NewsEngine(settings.news_rss_feeds)
         self.x = XEngine(settings.x_bearer_token, settings.x_api_base)
         self.calendar = CalendarEngine(settings.economic_calendar_url)
@@ -38,6 +41,11 @@ class Runtime:
         self.llm = llm or LLMManager(settings)
         self.notifier = Notifier(settings)
         self.execution = ExecutionEngine(settings, self.notifier)
+        from app.execution.router import ExecutionRouter
+        from app.mt5.executor import MT5Executor
+
+        self.mt5 = MT5Executor(settings, self.mt5_store, self.notifier)
+        self.router = ExecutionRouter(self)
         self.agent_status: dict[str, dict] = {}
         self.tasks: list[asyncio.Task] = []
         self.worker_heartbeat: dict[str, str] = {}
@@ -66,7 +74,11 @@ class Runtime:
             "fear_greed": {"configured": True, "healthy": self.fear_greed.fresh_value() is not None, "error": self.fear_greed.last_error},
             "llm": {"configured": bool(self.llm.available()), "providers": self.llm.available()},
             "notifications": self.notifier.channels(),
-            "broker": {"paper": True, "live": False, "live_note": "No live broker adapter enabled in this build"},
+            "mt5_bridge": {"configured": self.settings.market_data_provider == "mt5" or self.mt5_store.last_seen is not None,
+                           "healthy": self.mt5_store.online(), "account_mode": self.mt5_store.account_mode(),
+                           "error": None if self.mt5_store.online() else "bridge offline"},
+            "broker": {"paper": True, "mt5_demo": True, "live": False,
+                       "live_note": "Live (real-money) execution is disabled in this build"},
         }
 
     # ------------------------------------------------------------------ worker

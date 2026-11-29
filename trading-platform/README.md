@@ -5,7 +5,7 @@ same frozen market snapshot independently, and a **deterministic unanimous-conse
 allows a trade only when *every* required agent approves the *exact same* proposal version.
 
 > **Paper trading by default. No profits are guaranteed.** Simulated results are not real
-> earnings. Live trading is disabled and not implemented in this build. The system is
+> earnings. Real-money (live) trading is disabled; MetaTrader 5 execution is limited to DEMO accounts. The system is
 > designed around one idea: **sometimes the best trade is no trade.**
 
 | | |
@@ -14,7 +14,7 @@ allows a trade only when *every* required agent approves the *exact same* propos
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TradingView Lightweight Charts, Recharts, Motion |
 | Database | PostgreSQL 16 (production) · SQLite (development / tests) |
 | Infra | Docker, Docker Compose, Caddy (automatic HTTPS), GitHub Actions |
-| Tests | 205 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
+| Tests | 227 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
 
 ## What is in the box
 
@@ -28,6 +28,8 @@ allows a trade only when *every* required agent approves the *exact same* propos
 - **Deterministic risk engine** (`app/risk.py`): cost-aware position sizing, 0.5 % risk/trade,
   2 % daily loss, 5 % drawdown, ≥2:1 reward:risk after costs, 3 positions, no leverage,
   no borrowing, short selling off — all bounded by hard-coded safe limits.
+- **MetaTrader 5 (demo) integration** via a Windows bridge (`mt5-bridge/`) with an
+  **auto / manual** execution switch and a **Signals** page (Execute / Dismiss). See [docs/MT5.md](docs/MT5.md).
 - **Paper broker + execution engine**: order-book walking, partial fills, fees, spread,
   slippage, latency, minimum order sizes, idempotent client order IDs, stop/target management,
   ledger reconciliation.
@@ -89,6 +91,7 @@ abstains, errors, times out, returns invalid output, or disagrees on direction
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, diagrams, decision pipeline, data model |
 | [docs/AGENTS.md](docs/AGENTS.md) | All 20 agents: inputs, logic, veto rules, parameters |
+| [docs/MT5.md](docs/MT5.md) | MetaTrader 5 setup (Arabic + English), auto/manual execution, safety |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Local setup, configuration, first admin |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker Compose, HTTPS, backups, upgrades, operations |
 | [docs/API.md](docs/API.md) | Endpoint reference (+ `docs/openapi.json`) |
@@ -119,6 +122,7 @@ trading-platform/
 │   ├── migrations/        Alembic
 │   └── tests/
 ├── frontend/src/          Next.js app (app router), components, lib (api, i18n, events)
+├── mt5-bridge/            Windows-side MetaTrader 5 bridge (Python, official MetaTrader5 package)
 ├── deploy/                Caddyfile, backup script
 ├── docs/
 ├── docker-compose.yml

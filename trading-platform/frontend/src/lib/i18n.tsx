@@ -31,6 +31,19 @@ const en = {
   calendar: "Economic calendar", whales: "Whale activity", alerts: "Suspicious activity", news: "Financial news", xfeed: "X / Twitter",
   riskSettings: "Risk limits", emergency: "Emergency controls", correlations: "Asset correlations", riskEvents: "Risk events",
   language: "Language", timezone: "Timezone",
+  nav_signals: "Signals", executionMode: "Execution mode", auto: "Automatic", manual: "Manual",
+  autoDesc: "Approved trades are sent to the venue immediately (after re-validation).",
+  manualDesc: "Approved trades wait for you: press Execute or Dismiss before they expire.",
+  pendingSignals: "Signals awaiting your decision", execute: "Execute", dismiss: "Dismiss", expiresIn: "Expires in",
+  venue: "Execution venue", venuePaper: "Internal paper broker", venueMt5: "MetaTrader 5 (demo)",
+  bridge: "MT5 bridge", online: "Online", lots: "Lots", signalHistory: "Signal history", outcome: "Outcome",
+  confirmAuto: "Enable automatic execution? Every unanimously approved trade will be sent without asking you.",
+  noPending: "No signal is waiting. A signal appears here only when every required agent approves.",
+  signalsSubtitle: "Signals become trades only after every required agent approves. Not financial advice; no profit is guaranteed.",
+  recheckNote: "The price is checked again when you press Execute; if it moved too much, the order is not sent.",
+  historySubtitle: "Every strategy signal the scanner found, and what happened to it.",
+  account: "Account", server: "Server", lastUpdated: "Last update", maxRisk: "Max risk", sentToMt5: "Sent to MT5",
+  demoOnlyRefused: "Orders are refused: only DEMO accounts are allowed.", waitingBridge: "Waiting for the bridge on your MT5 computer (see Settings → MT5).",
 } as const;
 
 export type Key = keyof typeof en;
@@ -65,6 +78,19 @@ const ar: Partial<Record<Key, string>> = {
   calendar: "التقويم الاقتصادي", whales: "نشاط الحيتان", alerts: "نشاط مشبوه", news: "الأخبار المالية", xfeed: "منصة X",
   riskSettings: "حدود المخاطر", emergency: "أدوات الطوارئ", correlations: "ارتباط الأصول", riskEvents: "أحداث المخاطر",
   language: "اللغة", timezone: "المنطقة الزمنية",
+  nav_signals: "الإشارات", executionMode: "طريقة التنفيذ", auto: "تلقائي", manual: "يدوي",
+  autoDesc: "الصفقات الموافَق عليها تُرسل للتنفيذ مباشرة (بعد إعادة التحقق).",
+  manualDesc: "الصفقات الموافَق عليها تنتظرك: اضغط «تنفيذ» أو «تجاهل» قبل انتهاء صلاحيتها.",
+  pendingSignals: "إشارات بانتظار قرارك", execute: "تنفيذ", dismiss: "تجاهل", expiresIn: "تنتهي خلال",
+  venue: "مكان التنفيذ", venuePaper: "الوسيط الورقي الداخلي", venueMt5: "ميتاتريدر 5 (حساب تجريبي)",
+  bridge: "جسر MT5", online: "متصل", lots: "اللوت", signalHistory: "سجل الإشارات", outcome: "النتيجة",
+  confirmAuto: "تفعيل التنفيذ التلقائي؟ كل صفقة يوافق عليها جميع الوكلاء ستُرسل دون سؤالك.",
+  noPending: "لا توجد إشارة بانتظارك. تظهر الإشارة هنا فقط عندما يوافق جميع الوكلاء المطلوبين.",
+  signalsSubtitle: "تتحول الإشارة إلى صفقة فقط بعد موافقة جميع الوكلاء المطلوبين. ليست نصيحة مالية ولا يوجد ربح مضمون.",
+  recheckNote: "يُعاد فحص السعر عند الضغط على «تنفيذ»؛ وإذا تحرك كثيرًا لا يُرسل الأمر.",
+  historySubtitle: "كل إشارة وجدها الماسح، وماذا حدث لها.",
+  account: "الحساب", server: "الخادم", lastUpdated: "آخر تحديث", maxRisk: "أقصى مخاطرة", sentToMt5: "أُرسل إلى MT5",
+  demoOnlyRefused: "الأوامر مرفوضة: يُسمح بالحسابات التجريبية فقط.", waitingBridge: "بانتظار الجسر على جهاز MT5 (راجع الإعدادات ← MT5).",
 };
 
 type Ctx = { lang: "en" | "ar"; dir: "ltr" | "rtl"; t: (k: Key) => string; setLang: (l: "en" | "ar") => void; tz: string; setTz: (tz: string) => void };

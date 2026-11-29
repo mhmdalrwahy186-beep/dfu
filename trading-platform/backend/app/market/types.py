@@ -34,6 +34,8 @@ class OrderBook:
     bids: list[tuple[float, float]]  # (price, qty), best first
     asks: list[tuple[float, float]]
     timestamp: datetime
+    # False when the venue only provides top-of-book quotes (typical for MT5 CFD brokers).
+    depth_available: bool = True
 
     @property
     def best_bid(self) -> float | None:
@@ -64,7 +66,7 @@ class Ticker:
     bid: float | None
     ask: float | None
     volume_24h: float
-    quote_volume_24h: float
+    quote_volume_24h: float | None  # None when the venue does not report it (MT5 tick volume only)
     change_pct_24h: float
     timestamp: datetime
 
@@ -79,6 +81,9 @@ class SymbolRules:
     min_notional: float
     tick_size: float
     status: str = "TRADING"
+    contract_size: float = 1.0          # units per lot (MT5); quantities are kept in units internally
+    max_qty: float | None = None
+    min_stop_distance: float = 0.0      # broker stops level, in price units
 
 
 @dataclass(slots=True)

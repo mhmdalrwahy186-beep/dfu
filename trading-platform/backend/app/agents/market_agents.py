@@ -67,7 +67,7 @@ class MarketScannerAgent(BaseAgent):
             reasons.append(f"opportunity score {score} below {prm['min_score']}")
         if drift > prm["max_entry_drift_atr"]:
             reasons.append(f"price moved {drift:.2f} ATR from proposed entry (max {prm['max_entry_drift_atr']})")
-        if ctx.market.ticker and ctx.market.ticker.quote_volume_24h < prm["min_quote_volume"]:
+        if ctx.market.ticker and ctx.market.ticker.quote_volume_24h is not None and ctx.market.ticker.quote_volume_24h < prm["min_quote_volume"]:
             reasons.append(f"24h quote volume {ctx.market.ticker.quote_volume_24h:,.0f} below filter")
         if reasons:
             return reject(reasons, confidence=0.75, evidence=ev, freshness=freshness(ctx))
@@ -177,28 +177,34 @@ class VolumeLiquidityAgent(BaseAgent):
         depth_1pct = sum(px * q for px, q in levels if abs(px - book.mid) <= band)
         imbalance = (sum(q for _, q in book.bids[:20]) - sum(q for _, q in book.asks[:20])) / max(
             1e-12, sum(q for _, q in book.bids[:20]) + sum(q for _, q in book.asks[:20]))
-        qv = ctx.market.ticker.quote_volume_24h if ctx.market.ticker else 0
+        qv = ctx.market.ticker.quote_volume_24h if ctx.market.ticker else None
+        depth = book.depth_available
         cost_ratio = (p.est_fees + p.est_slippage) / p.max_risk if p.max_risk else 1
         ev = [f"spread {spread:.4f}%", f"est. slippage {slip if slip is None else round(slip, 4)}%",
-              f"depth within 1% {depth_1pct:,.0f} quote ({depth_1pct / max(p.notional, 1e-9):.1f}x order)",
-              f"top-20 imbalance {imbalance:+.2f}", f"24h quote volume {qv:,.0f}", f"cost/risk {cost_ratio:.2f}"]
-        reasons = []
+              (f"depth within 1% {depth_1pct:,.0f} quote ({depth_1pct / max(p.notional, 1e-9):.1f}x order)" if depth
+               else "order-book depth not provided by broker: spread-based check only; slippage modeled as half-spread (min 0.02%)"),
+              f"top-20 imbalance {imbalance:+.2f}" if depth else "imbalance: n/a (top of book only)",
+              f"24h quote volume {qv:,.0f}" if qv is not None else "24h quote volume: not reported by venue",
+              f"cost/risk {cost_ratio:.2f}"]
+        reasons, risks = [], []
+        if not depth:
+            risks.append("no depth data: real slippage may exceed the modeled estimate in fast markets")
         if spread > prm["max_spread_pct"]:
             reasons.append(f"spread {spread:.4f}% > {prm['max_spread_pct']}%")
         if slip is None:
             reasons.append("insufficient visible depth for order size")
         elif slip > prm["max_slippage_pct"]:
             reasons.append(f"estimated slippage {slip:.4f}% > {prm['max_slippage_pct']}%")
-        if depth_1pct < prm["min_depth_multiple"] * p.notional:
+        if depth and depth_1pct < prm["min_depth_multiple"] * p.notional:
             reasons.append(f"depth within 1% below {prm['min_depth_multiple']}x order notional")
-        if qv < prm["min_quote_volume"]:
+        if qv is not None and qv < prm["min_quote_volume"]:
             reasons.append(f"24h quote volume {qv:,.0f} below {prm['min_quote_volume']:,}")
         if cost_ratio > prm["max_cost_to_risk"]:
             reasons.append(f"transaction costs are {cost_ratio:.0%} of risk (max {prm['max_cost_to_risk']:.0%})")
         fr = {"order_book_age_s": ctx.market.quality.get("order_book", {}).get("age_seconds"), **freshness(ctx)}
         if reasons:
-            return reject(reasons, confidence=0.85, evidence=ev, freshness=fr)
-        return approve(None, 0.85, ev, freshness=fr)
+            return reject(reasons, confidence=0.85, evidence=ev, risks=risks, freshness=fr)
+        return approve(None, 0.85 if depth else 0.7, ev, risks, fr)
 
 
 class MarketRegimeAgent(BaseAgent):

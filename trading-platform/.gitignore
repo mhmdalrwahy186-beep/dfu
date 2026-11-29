@@ -15,3 +15,4 @@ frontend/out/
 frontend/next-env.d.ts
 frontend/tsconfig.tsbuildinfo
 backups/
+mt5-bridge/aegis_bridge.ini

@@ -7,10 +7,10 @@ safe subset exposed through the API.
 from __future__ import annotations
 
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     app_name: str = "Aegis Consensus Trading"
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./aegis.db"
-    cors_origins: list[str] = ["http://localhost:3000"]
+    cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     # Secret used to sign session tokens. MUST be set in production.
     secret_key: str = Field(default="dev-insecure-change-me-dev-insecure-change-me", min_length=32)
     # Fernet key (urlsafe base64, 32 bytes) used to encrypt stored broker / API credentials.
@@ -34,11 +34,12 @@ class Settings(BaseSettings):
     # "binance" = real public Binance market data (no key needed for market data).
     # "simulated" = explicit opt-in synthetic data, labelled SIMULATED everywhere.
     #               It is NEVER used as a fallback when a real provider fails.
-    market_data_provider: Literal["binance", "simulated"] = "binance"
+    # "mt5" = MetaTrader 5 via the Windows-side bridge (mt5-bridge/aegis_mt5_bridge.py).
+    market_data_provider: Literal["binance", "mt5", "simulated"] = "binance"
     binance_rest_url: str = "https://api.binance.com"
     binance_futures_url: str = "https://fapi.binance.com"
     binance_ws_url: str = "wss://stream.binance.com:9443"
-    watchlist: list[str] = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]
+    watchlist: Annotated[list[str], NoDecode] = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT"]
     primary_timeframe: str = "1h"
     stale_data_seconds: int = 120
     scan_interval_seconds: int = 300
@@ -46,7 +47,7 @@ class Settings(BaseSettings):
     # --- Intelligence sources (all optional; disconnected state when absent) ----------
     x_bearer_token: str | None = None
     x_api_base: str = "https://api.x.com/2"
-    news_rss_feeds: list[str] = []
+    news_rss_feeds: Annotated[list[str], NoDecode] = []
     economic_calendar_url: str | None = None
     fear_greed_url: str = "https://api.alternative.me/fng/"
     fred_api_key: str | None = None
@@ -70,6 +71,10 @@ class Settings(BaseSettings):
     # Live trading needs BOTH this flag and an explicit authorization recorded in the DB.
     live_trading_enabled: bool = False
     paper_starting_balance: float = 1000.0
+    # MT5 bridge: seconds without a snapshot before the bridge counts as offline
+    mt5_bridge_stale_seconds: int = 60
+    # Unique identifier stamped on every MT5 order this platform sends (distinguishes it from manual trades)
+    mt5_magic: int = 26112601
     agent_timeout_seconds: float = 20.0
     approval_ttl_seconds: int = 300
 

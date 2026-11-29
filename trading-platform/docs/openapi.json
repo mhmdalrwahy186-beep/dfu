@@ -2789,6 +2789,405 @@
      }
     }
    }
+  },
+  "/api/mt5/bridge/snapshot": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Bridge Snapshot",
+    "operationId": "bridge_snapshot_api_mt5_bridge_snapshot_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Snapshot"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mt5/bridge/history": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Bridge History",
+    "operationId": "bridge_history_api_mt5_bridge_history_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/History"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mt5/bridge/commands": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Bridge Commands",
+    "operationId": "bridge_commands_api_mt5_bridge_commands_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mt5/bridge/commands/{cid}/result": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Bridge Result",
+    "operationId": "bridge_result_api_mt5_bridge_commands__cid__result_post",
+    "parameters": [
+     {
+      "name": "cid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Cid"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CommandResult"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mt5/status": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Mt5 Status",
+    "operationId": "mt5_status_api_mt5_status_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mt5/token": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Create Token",
+    "operationId": "create_token_api_mt5_token_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Revoke Token",
+    "operationId": "revoke_token_api_mt5_token_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/execution/settings": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Get Exec",
+    "operationId": "get_exec_api_execution_settings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Put Exec",
+    "operationId": "put_exec_api_execution_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ExecIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/signals/pending": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Pending Signals",
+    "operationId": "pending_signals_api_signals_pending_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/signals/history": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Signal History",
+    "description": "Raw scanner signals (before voting) joined with the outcome of their proposal, newest first.",
+    "operationId": "signal_history_api_signals_history_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 100,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/signals/{pid}/execute": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Execute Signal",
+    "operationId": "execute_signal_api_signals__pid__execute_post",
+    "parameters": [
+     {
+      "name": "pid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Pid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/signals/{pid}/dismiss": {
+   "post": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Dismiss Signal",
+    "operationId": "dismiss_signal_api_signals__pid__dismiss_post",
+    "parameters": [
+     {
+      "name": "pid",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Pid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -3042,6 +3441,108 @@
     ],
     "title": "CodeIn"
    },
+   "CommandResult": {
+    "properties": {
+     "ok": {
+      "type": "boolean",
+      "title": "Ok"
+     },
+     "retcode": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Retcode"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "price": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Price"
+     },
+     "volume": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume"
+     },
+     "order_ticket": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Order Ticket"
+     },
+     "deal_ticket": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deal Ticket"
+     },
+     "position_ticket": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position Ticket"
+     },
+     "commission": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Commission"
+     }
+    },
+    "type": "object",
+    "required": [
+     "ok"
+    ],
+    "title": "CommandResult"
+   },
    "EventIn": {
     "properties": {
      "title": {
@@ -3100,6 +3601,31 @@
     ],
     "title": "EventIn"
    },
+   "ExecIn": {
+    "properties": {
+     "venue": {
+      "type": "string",
+      "pattern": "^(internal_paper|mt5)$",
+      "title": "Venue"
+     },
+     "mode": {
+      "type": "string",
+      "pattern": "^(auto|manual)$",
+      "title": "Mode"
+     },
+     "confirm": {
+      "type": "boolean",
+      "title": "Confirm",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "venue",
+     "mode"
+    ],
+    "title": "ExecIn"
+   },
    "GateIn": {
     "properties": {
      "gate": {
@@ -3136,6 +3662,37 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "History": {
+    "properties": {
+     "symbol": {
+      "type": "string",
+      "pattern": "^[A-Z0-9._]{3,20}$",
+      "title": "Symbol"
+     },
+     "timeframe": {
+      "type": "string",
+      "title": "Timeframe"
+     },
+     "rows": {
+      "items": {
+       "items": {
+        "type": "number"
+       },
+       "type": "array"
+      },
+      "type": "array",
+      "maxItems": 20000,
+      "title": "Rows"
+     }
+    },
+    "type": "object",
+    "required": [
+     "symbol",
+     "timeframe",
+     "rows"
+    ],
+    "title": "History"
    },
    "KillIn": {
     "properties": {
@@ -3365,6 +3922,114 @@
     },
     "type": "object",
     "title": "ScanIn"
+   },
+   "Snapshot": {
+    "properties": {
+     "bridge_version": {
+      "type": "string",
+      "maxLength": 32,
+      "title": "Bridge Version"
+     },
+     "utc_offset_seconds": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Utc Offset Seconds"
+     },
+     "account": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Account"
+     },
+     "terminal": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Terminal"
+     },
+     "symbols": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "object",
+      "title": "Symbols"
+     },
+     "ticks": {
+      "additionalProperties": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "object",
+      "title": "Ticks"
+     },
+     "candles": {
+      "additionalProperties": {
+       "items": {
+        "items": {
+         "type": "number"
+        },
+        "type": "array"
+       },
+       "type": "array"
+      },
+      "type": "object",
+      "title": "Candles"
+     },
+     "positions": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Positions"
+     },
+     "deals": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deals"
+     }
+    },
+    "type": "object",
+    "required": [
+     "bridge_version"
+    ],
+    "title": "Snapshot"
    },
    "UnlockIn": {
     "properties": {

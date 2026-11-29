@@ -88,6 +88,7 @@ async def system_status(user: User = viewer):
         "data_mode": mkt["data_mode"], "market": mkt, "kill_switch": state.kill_switch(),
         "integrations": rt.integrations(), "worker": {"enabled": s.run_background_worker, "heartbeat": rt.worker_heartbeat},
         "watchlist": s.watchlist, "last_scan": rt.orchestrator.last_scan, "started_at": rt.started_at.isoformat(),
+        "execution": {"venue": rt.router.venue, "mode": rt.router.mode},
         "deployment_note": "The system runs continuously only while this server process is running on deployed infrastructure.",
     }
 
@@ -363,6 +364,14 @@ def signals(limit: int = Query(50, le=200), user: User = viewer, db: Session = D
 @api.get("/portfolio", tags=["portfolio"])
 async def portfolio(user: User = viewer, db: Session = Depends(get_db)):
     rt = get_runtime()
+    if rt.router.venue == "mt5":
+        from app.models import EquitySnapshot
+
+        out = rt.mt5.summary()
+        out["equity_history"] = [{"t": iso(e.created_at), "equity": e.equity} for e in db.scalars(
+            select(EquitySnapshot).where(EquitySnapshot.account_id == out["account_id"]).order_by(EquitySnapshot.created_at.desc()).limit(500))][::-1] \
+            if out.get("account_id") else []
+        return out
     acct = get_paper_account(db, rt.settings.paper_starting_balance)
     prices = {}
     for p in open_positions(db, acct.id):

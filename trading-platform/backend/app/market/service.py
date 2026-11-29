@@ -54,7 +54,8 @@ class MarketDataService:
     async def build_context(self, symbol: str, timeframes: list[str] | None = None) -> MarketContext:
         timeframes = timeframes or ANALYSIS_TIMEFRAMES
         now = datetime.now(UTC)
-        ctx = MarketContext(symbol=symbol, asset_class=self.provider.asset_class,
+        asset_class = self.provider.asset_class_for(symbol) if hasattr(self.provider, "asset_class_for") else self.provider.asset_class
+        ctx = MarketContext(symbol=symbol, asset_class=asset_class,
                             data_mode=self.provider.data_mode, captured_at=now)
         try:
             results = await asyncio.gather(
@@ -143,7 +144,12 @@ class MarketDataService:
         }
 
 
-def build_provider(settings) -> MarketDataProvider:
+def build_provider(settings, mt5_store=None) -> MarketDataProvider:
+    if settings.market_data_provider == "mt5":
+        from app.mt5.provider import MT5BridgeProvider
+        from app.mt5.store import BridgeStore
+
+        return MT5BridgeProvider(mt5_store or BridgeStore())
     if settings.market_data_provider == "simulated":
         from app.market.simulated import SimulatedProvider
 

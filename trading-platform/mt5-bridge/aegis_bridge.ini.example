@@ -1,0 +1,16 @@
+; Copy this file to aegis_bridge.ini (same folder) and fill it in.
+[bridge]
+; Address of your Aegis server. Use https:// ; http:// is only allowed for localhost.
+AEGIS_URL = http://localhost:8000
+; Create the token in Aegis: Settings -> MT5 -> "Create bridge token" (shown once).
+AEGIS_BRIDGE_TOKEN =
+; Platform symbol, or PLATFORM=BROKER when your broker uses another name, e.g. XAUUSD=XAUUSDm or XAUUSD=GOLD
+SYMBOLS = XAUUSD
+; Optional: path to terminal64.exe if you have several MT5 installations
+MT5_PATH =
+; Optional: broker server time offset from UTC in hours (auto-detected while the market is open)
+UTC_OFFSET_HOURS =
+SNAPSHOT_SECONDS = 5
+CANDLE_SECONDS = 60
+POLL_SECONDS = 2
+HISTORY_BARS = 5000

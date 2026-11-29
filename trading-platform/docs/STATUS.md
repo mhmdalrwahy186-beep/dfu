@@ -8,8 +8,8 @@ development session.
 | Check | Result |
 |---|---|
 | Backend lint (`ruff check app tests`) | passing |
-| Backend tests on SQLite | **205 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
-| Backend tests on PostgreSQL 16 | **205 passed**, 7 skipped |
+| Backend tests on SQLite | **227 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
+| Backend tests on PostgreSQL 16 | **227 passed**, 7 skipped |
 | Alembic migrations (PostgreSQL) | `upgrade head`, `check` (no drift), `downgrade base` → `upgrade head` round-trip all passing |
 | `pip-audit` (runtime requirements) | no known vulnerabilities |
 | Frontend `tsc --noEmit` | passing |
@@ -38,6 +38,17 @@ development session.
   429/403/network failures without fabricated data), LLM failure fails closed, database
   failure creates nothing, state persists across restart.
 
+## MetaTrader 5 integration (added after the first delivery)
+
+| Item | Status |
+|---|---|
+| Windows bridge (`mt5-bridge/aegis_mt5_bridge.py`, official `MetaTrader5` package) | built; tested against an in-memory fake of the package, **not yet run against a real MT5 terminal** (requires Windows) |
+| MT5 market-data provider (UTC conversion, data validation, history for backtests) | built and tested |
+| Execution venue switch (internal paper / MT5 demo) and **auto / manual** mode | built and tested; browser-verified (manual Execute → bridge opened the order with SL/TP) |
+| Signals page (pending signals, countdown, Execute / Dismiss, signal history) | built; English and Arabic verified |
+| Safety: demo-only (server + bridge), re-validation, price-drift guard, idempotency + adoption, unexpected-position kill switch, MT5-equity loss limits | built and tested (19 MT5 tests) |
+| Found and fixed during live testing | comma-separated list env vars (e.g. `WATCHLIST=XAUUSD`) crashed start-up — fixed and covered by `tests/test_config.py` |
+
 ## Completed (by phase)
 
 1. **Foundation**: architecture, project structure, 33-table schema + migrations,
@@ -65,8 +76,8 @@ development session.
 
 | Item | Status |
 |---|---|
-| Live broker order routing | **Not implemented by design.** Live trading cannot be enabled; preflight lists requirements. |
-| Markets beyond crypto spot | Provider interface and asset-class voting policies exist (forex, stocks, metals, commodities, indices); no adapters implemented yet. |
+| Live (real-money) order routing | **Not implemented by design.** MT5 execution is demo-only; real accounts are refused. |
+| Markets beyond crypto spot | Gold/forex/indices via MT5 (any symbol your broker offers; tested with XAUUSD). No other non-crypto adapters. |
 | Official exchange/earnings fundamentals for stocks | Not implemented (crypto MVP). |
 | Push notifications (mobile) | Not implemented; in-app, Telegram, Discord and email are. |
 | Point-in-time news/social backtesting | Not available (no historical data source); documented as a backtest limitation. |

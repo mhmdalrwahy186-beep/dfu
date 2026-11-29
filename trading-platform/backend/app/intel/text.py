@@ -16,6 +16,8 @@ ASSET_ALIASES: dict[str, list[str]] = {
     "SOL": ["sol", "solana", "سولانا"],
     "BNB": ["bnb", "binance coin"],
     "XRP": ["xrp", "ripple", "ريبل"],
+    "XAU": ["xau", "xauusd", "gold", "bullion", "الذهب", "ذهب", "المعدن الأصفر"],
+    "XAG": ["xag", "xagusd", "silver", "الفضة"],
     "USD": ["fed", "fomc", "federal reserve", "powell", "cpi", "nonfarm", "payrolls", "الفيدرالي", "التضخم"],
     "CRYPTO": ["crypto", "cryptocurrency", "stablecoin", "sec", "etf", "العملات الرقمية", "الكريبتو", "العملات المشفرة"],
 }

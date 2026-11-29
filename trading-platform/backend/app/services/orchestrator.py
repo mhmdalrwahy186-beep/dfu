@@ -23,7 +23,6 @@ from app.agents.base import AgentReport, AnalysisContext, Decision, IntelSnapsho
 from app.agents.market_agents import closed, opportunity_score
 from app.agents.registry import AGENTS, DIRECTIONAL_RULES, VOTING_AGENTS, resolve_required
 from app.db import session_scope
-from app.execution.portfolio import get_paper_account, open_positions, portfolio_state
 from app.market.types import DataMode, MarketContext
 from app.models import (
     AgentActivity,
@@ -202,9 +201,7 @@ class Orchestrator:
     def build_proposal(self, ctx: MarketContext, c: Candidate) -> ProposalView | list[str]:
         cfg = state.risk_config()
         with session_scope() as s:
-            acct = get_paper_account(s, self.rt.settings.paper_starting_balance)
-            prices = {ctx.symbol: ctx.price}
-            pf = portfolio_state(s, acct, prices)
+            pf = self.rt.router.portfolio_state(s, {ctx.symbol: ctx.price})
         side = "buy" if c.direction == "long" else "sell"
         prelim = size_position(cfg, pf.equity, pf.cash, c.entry, c.stop, c.take_profit, c.direction, ctx.rules)
         slip = estimate_slippage_pct(ctx.order_book, side, prelim.quantity) if prelim.quantity > 0 else None
@@ -243,9 +240,8 @@ class Orchestrator:
         bus.publish("proposal.created", {"id": prop.id, "symbol": prop.symbol, "direction": prop.direction,
                                          "strategy": prop.strategy, "required": required, "excluded": excluded})
         with session_scope() as s:
-            acct = get_paper_account(s, s_.paper_starting_balance)
             corr = {}
-            for p in open_positions(s, acct.id):
+            for p in self.rt.router.open_positions(s):
                 other = mctx.candles.get("1h") if p.symbol == prop.symbol else None
                 if other is None:
                     try:
@@ -253,7 +249,7 @@ class Orchestrator:
                     except Exception:  # noqa: BLE001
                         other = []
                 corr[p.symbol] = _corr(mctx.candles.get("1h", []), other)
-            pf = portfolio_state(s, acct, {prop.symbol: prop.current_price}, corr)
+            pf = self.rt.router.portfolio_state(s, {prop.symbol: prop.current_price}, corr)
         actx = AnalysisContext(proposal=prop, market=mctx, intel=self.intel_snapshot(), portfolio=pf,
                                risk_config=state.risk_config(), strategy_status=learning.strategy_status(),
                                settings=s_, now=now, llm=self.rt.llm, agent_params=params)
@@ -316,10 +312,15 @@ class Orchestrator:
                                   f"{len(required)}/{len(required)} agents approved. Strategy {prop.strategy}, "
                                   f"entry {prop.entry_price:.8g}, SL {prop.stop_loss:.8g}, TP {prop.take_profit:.8g}. "
                                   f"Data mode {prop.data_mode}.")
-            self._status("18", "analyzing", f"executing {prop.symbol}")
-            exec_res = await self._execute(prop.id, prop.symbol)
-            self._status("18", "approved" if exec_res.get("executed") else "rejected",
-                         "executed" if exec_res.get("executed") else f"refused: {exec_res.get('reasons')}")
+            self._status("18", "analyzing", f"routing {prop.symbol} ({self.rt.router.venue}, {self.rt.router.mode})")
+            exec_res = await self.rt.router.on_approved(prop.id, prop.symbol)
+            if exec_res.get("awaiting_manual"):
+                self._status("18", "waiting", f"{prop.symbol}: awaiting your manual confirmation")
+            elif exec_res.get("queued"):
+                self._status("18", "analyzing", f"{prop.symbol}: order queued for MT5 bridge")
+            else:
+                self._status("18", "approved" if exec_res.get("executed") else "rejected",
+                             "executed" if exec_res.get("executed") else f"refused: {exec_res.get('reasons')}")
             report["execution"] = exec_res
         else:
             rejecting = [a for a in required if a in outcome.rejected or a in outcome.other]
@@ -330,24 +331,6 @@ class Orchestrator:
             await notifier.notify("trade_rejected", f"No trade: {prop.symbol} {prop.direction}",
                                   f"{len(outcome.approved)}/{len(required)} approvals. " + "; ".join(outcome.reasons[:3]))
         return {"proposal_id": prop.id, "final_decision": outcome.final_decision, "report": report}
-
-    async def _execute(self, proposal_id: str, symbol: str) -> dict:
-        """Re-fetch fresh data (bypassing caches) and hand off to the deterministic execution engine."""
-        try:
-            prov = self.rt.market.provider
-            book, ticker, rules = await asyncio.gather(prov.get_order_book(symbol, 100), prov.get_ticker(symbol),
-                                                       prov.get_symbol_rules(symbol))
-            candles = await prov.get_candles(symbol, "1h", 100)
-            from app import indicators as ind
-
-            a = ind.arrays(candles)
-            atr = float(ind.atr(a["high"], a["low"], a["close"])[-1])
-            price = book.best_ask if book.best_ask else ticker.last
-        except Exception as exc:  # noqa: BLE001
-            with session_scope() as s:
-                s.get(TradeProposal, proposal_id).status = "blocked"
-            return {"executed": False, "reasons": [f"fresh market data unavailable at execution: {exc}"]}
-        return await self.rt.execution.execute(proposal_id, book, rules, price, atr)
 
     def _record(self, r: AgentReport):
         with session_scope() as s:

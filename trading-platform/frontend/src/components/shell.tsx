@@ -1,7 +1,7 @@
 "use client";
 import {
   Activity, BarChart3, Bot, BrainCircuit, CandlestickChart, FlaskConical, Ghost, History, LayoutDashboard, LogOut, Menu,
-  Newspaper, Radio, Settings, ShieldAlert, Vote, X,
+  Newspaper, Radio, Settings, ShieldAlert, Vote, X, Zap,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -18,6 +18,7 @@ const NAV: { href: string; key: Key; icon: React.ComponentType<{ size?: number }
   { href: "/", key: "nav_dashboard", icon: LayoutDashboard },
   { href: "/markets", key: "nav_markets", icon: CandlestickChart },
   { href: "/agents", key: "nav_agents", icon: Bot },
+  { href: "/signals", key: "nav_signals", icon: Zap },
   { href: "/consensus", key: "nav_consensus", icon: Vote },
   { href: "/intelligence", key: "nav_intel", icon: Newspaper },
   { href: "/trades", key: "nav_trades", icon: History },
@@ -31,6 +32,7 @@ const NAV: { href: string; key: Key; icon: React.ComponentType<{ size?: number }
 export type SystemStatus = {
   trading_mode: string; data_mode: string; kill_switch: { active: boolean; reason?: string };
   integrations: Record<string, any>; market: any; worker: { enabled: boolean; heartbeat: Record<string, string> }; last_scan: any; watchlist: string[];
+  execution?: { venue: string; mode: string };
 };
 
 export function Shell({ children }: { children: React.ReactNode }) {
@@ -41,7 +43,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const status = useApi<SystemStatus>(user ? "/system/status" : null, 15000);
-  useEventRefresh(["killswitch", "health"], status.reload);
+  useEventRefresh(["killswitch", "health", "execution.settings"], status.reload);
 
   useEffect(() => { if (!loading && !user) router.replace("/login"); }, [loading, user, router]);
   useEffect(() => setOpen(false), [path]);
@@ -84,8 +86,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur sm:px-5">
           <button className="rounded-md p-1.5 text-ink-2 hover:bg-surface-2 lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={18} /></button>
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-            <Badge tone={s?.trading_mode === "live" ? "bad" : "info"} title={t("simulatedFunds")}>{s?.trading_mode === "live" ? t("live") : t("paper")}</Badge>
+            {s?.execution?.venue !== "mt5" && <Badge tone={s?.trading_mode === "live" ? "bad" : "info"} title={t("simulatedFunds")}>{s?.trading_mode === "live" ? t("live") : t("paper")}</Badge>}
             <DataModeBadge mode={s?.data_mode} />
+            {s?.execution && <Link href="/signals"><Badge tone={s.execution.mode === "auto" ? "warn" : "info"} title={t("executionMode")}>
+              {s.execution.venue === "mt5" ? "MT5 DEMO" : t("paper")} · {s.execution.mode === "auto" ? t("auto") : t("manual")}</Badge></Link>}
             <Badge tone={connected ? "good" : "muted"}><Radio size={11} /> {connected ? "WS" : "WS off"}</Badge>
             {s && !s.worker.enabled && <Badge tone="warn" title="Background worker disabled">worker off</Badge>}
           </div>

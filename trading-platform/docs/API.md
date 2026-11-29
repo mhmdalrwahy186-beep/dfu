@@ -24,6 +24,12 @@ Roles: **viewer** (read; may activate the kill switch) · **trader** (+ scans, b
 calendar entries, manual close, paper reset) · **admin** (+ risk config, policies, agent
 config, brokers, users, strategy activation, resume trading).
 
+## MT5 bridge authentication
+
+`/api/mt5/bridge/*` endpoints are called only by the Windows bridge and authenticate with header
+`X-Bridge-Token` (admin-created via `POST /api/mt5/token`, stored hashed, revoked by creating a new one).
+They never accept user sessions. See [MT5.md](MT5.md).
+
 ## Endpoints
 
 | Method | Path | Tag | Operation |
@@ -51,6 +57,8 @@ config, brokers, users, strategy activation, resume trading).
 | GET | `/api/calendar` | intelligence | Calendar |
 | POST | `/api/calendar` | intelligence | Add Event |
 | DELETE | `/api/calendar/{eid}` | intelligence | Delete Event |
+| GET | `/api/execution/settings` | mt5 | Get Exec |
+| PUT | `/api/execution/settings` | mt5 | Put Exec |
 | GET | `/api/health` | system | Health |
 | GET | `/api/intel/alerts` | intelligence | Suspicious |
 | GET | `/api/intel/news` | intelligence | News |
@@ -73,6 +81,13 @@ config, brokers, users, strategy activation, resume trading).
 | GET | `/api/market/orderbook` | market | Orderbook |
 | GET | `/api/market/watchlist` | market | Watchlist |
 | PUT | `/api/market/watchlist` | market | Set Watchlist |
+| GET | `/api/mt5/bridge/commands` | mt5 | Bridge Commands |
+| POST | `/api/mt5/bridge/commands/{cid}/result` | mt5 | Bridge Result |
+| POST | `/api/mt5/bridge/history` | mt5 | Bridge History |
+| POST | `/api/mt5/bridge/snapshot` | mt5 | Bridge Snapshot |
+| GET | `/api/mt5/status` | mt5 | Mt5 Status |
+| POST | `/api/mt5/token` | mt5 | Create Token |
+| DELETE | `/api/mt5/token` | mt5 | Revoke Token |
 | GET | `/api/notifications` | notifications | Notifications |
 | GET | `/api/notifications/preferences` | notifications | Notif Prefs |
 | PUT | `/api/notifications/preferences` | notifications | Put Notif Prefs |
@@ -94,6 +109,10 @@ config, brokers, users, strategy activation, resume trading).
 | POST | `/api/settings/token-unlocks` | settings | Add Unlock |
 | GET | `/api/shadow` | shadow | Shadow Trades |
 | GET | `/api/signals` | proposals | Signals |
+| GET | `/api/signals/history` | mt5 | Signal History |
+| GET | `/api/signals/pending` | mt5 | Pending Signals |
+| POST | `/api/signals/{pid}/dismiss` | mt5 | Dismiss Signal |
+| POST | `/api/signals/{pid}/execute` | mt5 | Execute Signal |
 | GET | `/api/strategies` | backtesting | Strategies |
 | POST | `/api/strategies/{key}/activate` | backtesting | Activate Strategy |
 | POST | `/api/strategies/{key}/disable` | backtesting | Disable Strategy |
@@ -106,6 +125,7 @@ config, brokers, users, strategy activation, resume trading).
 | GET | `/api/system/status` | system | System Status |
 | GET | `/api/trades` | portfolio | Trades |
 | GET | `/api/trades/export.csv` | portfolio | Trades Csv |
+
 ## Examples
 
 ```bash

@@ -327,8 +327,9 @@ class Position(TimestampMixin, Base):
     entry_reason: Mapped[str] = mapped_column(Text, default="")
     exit_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     data_mode: Mapped[str] = mapped_column(String(16))
-    mode: Mapped[str] = mapped_column(String(16))  # paper | live
+    mode: Mapped[str] = mapped_column(String(16))  # paper | mt5_demo | live
     last_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    broker_ref: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)  # e.g. MT5 position ticket
 
 
 class ShadowTrade(TimestampMixin, Base):
@@ -541,3 +542,21 @@ class EquitySnapshot(Base):
     cash: Mapped[float] = mapped_column(Float)
     exposure: Mapped[float] = mapped_column(Float)
     created_at: Mapped[datetime] = mapped_column(TS, default=utcnow, index=True)
+
+
+class BridgeCommand(TimestampMixin, Base):
+    """Queue of instructions for the MT5 bridge running on the user's Windows machine."""
+
+    __tablename__ = "bridge_commands"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(16))  # open | close
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    # pending | sent | done | failed | cancelled | expired
+    proposal_id: Mapped[str | None] = mapped_column(String(32), nullable=True, index=True)
+    order_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    position_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    payload: Mapped[dict] = mapped_column(JSON, default=dict)
+    result: Mapped[dict] = mapped_column(JSON, default=dict)
+    expires_at: Mapped[datetime] = mapped_column(TS)
+    sent_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(TS, nullable=True)

@@ -36,7 +36,7 @@ export default function Dashboard() {
     <div className="space-y-4">
       <ErrorNote error={pf.error || st.error} />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
-        <Stat label={t("totalBalance")} value={fmtMoney(p?.cash_balance, ccy, lang)} sub={t("simulatedFunds")} icon={<Wallet size={13} />} />
+        <Stat label={t("totalBalance")} value={fmtMoney(p?.cash_balance, ccy, lang)} sub={p?.funds_label ?? t("simulatedFunds")} icon={<Wallet size={13} />} />
         <Stat label={t("available")} value={fmtNum(p?.available_balance, 2, lang)} />
         <Stat label={t("equity")} value={fmtNum(p?.equity, 2, lang)} sub={`start ${fmtNum(p?.starting_balance, 0, lang)}`} />
         <Stat label={t("dailyPnl")} value={<Pnl v={p?.daily_pnl} />} sub={fmtPct(p?.daily_pnl_pct)} tone={p?.daily_pnl < 0 ? "bad" : undefined} />
