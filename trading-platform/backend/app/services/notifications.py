@@ -1,0 +1,105 @@
+"""Notification system: in-app (always), Telegram, Discord, email when configured.
+
+Messages never include credentials; bodies are built from plain fields only.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+import smtplib
+from datetime import UTC, datetime
+from email.message import EmailMessage
+from zoneinfo import ZoneInfo
+
+import httpx
+
+from app.db import session_scope
+from app.models import ApiUsage, Notification
+from app.services.events import bus
+from app.services.state import get_state
+
+log = logging.getLogger(__name__)
+
+CATEGORIES = ["opportunity", "trade_approved", "trade_rejected", "position_opened", "position_closed",
+              "stop_loss", "take_profit", "breaking_news", "suspicious_activity", "api_disconnect",
+              "agent_failure", "risk_limit", "emergency", "daily_summary", "weekly_summary"]
+ALWAYS_SEND = {"emergency", "risk_limit"}
+
+
+def _in_quiet_hours(prefs: dict, now: datetime) -> bool:
+    q = prefs.get("quiet_hours") or {}
+    if not q.get("start") or not q.get("end"):
+        return False
+    tz = ZoneInfo(prefs.get("timezone", "UTC"))
+    local = now.astimezone(tz).strftime("%H:%M")
+    s, e = q["start"], q["end"]
+    return (s <= local < e) if s < e else (local >= s or local < e)
+
+
+class Notifier:
+    def __init__(self, settings):
+        self.s = settings
+
+    def channels(self) -> dict[str, bool]:
+        return {"in_app": True, "telegram": bool(self.s.telegram_bot_token and self.s.telegram_chat_id),
+                "discord": bool(self.s.discord_webhook_url),
+                "email": bool(self.s.smtp_host and self.s.smtp_from and self.s.notify_email_to)}
+
+    async def notify(self, category: str, title: str, body: str, severity: str = "info") -> None:
+        prefs = get_state("notification_prefs", {"enabled": {c: True for c in CATEGORIES}})
+        enabled = prefs.get("enabled", {}).get(category, True)
+        statuses = {"in_app": "stored"}
+        external = enabled and (category in ALWAYS_SEND or not _in_quiet_hours(prefs, datetime.now(UTC)))
+        ch = self.channels()
+        tasks = {}
+        if external:
+            text = f"[{severity.upper()}] {title}\n{body}"[:3500]
+            if ch["telegram"]:
+                tasks["telegram"] = self._telegram(text)
+            if ch["discord"]:
+                tasks["discord"] = self._discord(text)
+            if ch["email"]:
+                tasks["email"] = asyncio.to_thread(self._email, title, body)
+        if tasks:
+            results = await asyncio.gather(*tasks.values(), return_exceptions=True)
+            for name, res in zip(tasks, results, strict=True):
+                statuses[name] = "sent" if res is True else f"failed: {type(res).__name__ if isinstance(res, BaseException) else res}"
+        elif not external:
+            statuses["external"] = "suppressed (quiet hours or disabled)"
+        with session_scope() as s:
+            n = Notification(category=category, severity=severity, title=title[:255], body=body, channels=statuses)
+            s.add(n)
+            s.flush()
+            nid = n.id
+        bus.publish("notification", {"id": nid, "category": category, "severity": severity, "title": title, "body": body})
+
+    async def _telegram(self, text: str) -> bool:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.post(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendMessage",
+                             json={"chat_id": self.s.telegram_chat_id, "text": text, "disable_web_page_preview": True})
+        self._usage("telegram", r.status_code == 200)
+        return r.status_code == 200
+
+    async def _discord(self, text: str) -> bool:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.post(self.s.discord_webhook_url, json={"content": text[:1900]})
+        ok = r.status_code in (200, 204)
+        self._usage("discord", ok)
+        return ok
+
+    def _email(self, subject: str, body: str) -> bool:
+        msg = EmailMessage()
+        msg["Subject"], msg["From"], msg["To"] = f"[Aegis] {subject}", self.s.smtp_from, self.s.notify_email_to
+        msg.set_content(body)
+        with smtplib.SMTP(self.s.smtp_host, self.s.smtp_port, timeout=15) as smtp:
+            smtp.starttls()
+            if self.s.smtp_user:
+                smtp.login(self.s.smtp_user, self.s.smtp_password or "")
+            smtp.send_message(msg)
+        self._usage("email", True)
+        return True
+
+    @staticmethod
+    def _usage(provider: str, ok: bool):
+        with session_scope() as s:
+            s.add(ApiUsage(provider=provider, category="notify", endpoint="send", success=ok))
