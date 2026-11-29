@@ -76,10 +76,12 @@ class ExecutionRouter:
                         "stop_loss": p.stop_loss, "take_profit": p.take_profit, "quantity": p.quantity,
                         "expires_at": exp.isoformat(), "venue": self.venue}
             bus.publish("signal.pending", info)
+            tg_text, tg_markup = self.rt.telegram.signal_message(info)
             await self.rt.notifier.notify(
                 "opportunity", f"Signal awaiting your confirmation: {symbol} {info['direction'].upper()}",
                 f"Entry {info['entry']:.5g}, SL {info['stop_loss']:.5g}, TP {info['take_profit']:.5g}. "
-                f"Open the Signals page to Execute or Dismiss before {info['expires_at']} (UTC).")
+                f"Open the Signals page to Execute or Dismiss before {info['expires_at']} (UTC).",
+                telegram_text=tg_text, telegram_markup=tg_markup)
             return {"executed": False, "awaiting_manual": True, **info}
         return await self.execute(proposal_id, symbol)
 

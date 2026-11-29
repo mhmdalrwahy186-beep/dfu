@@ -46,6 +46,9 @@ class Runtime:
 
         self.mt5 = MT5Executor(settings, self.mt5_store, self.notifier)
         self.router = ExecutionRouter(self)
+        from app.services.telegram_bot import TelegramBot
+
+        self.telegram = TelegramBot(self)
         self.agent_status: dict[str, dict] = {}
         self.tasks: list[asyncio.Task] = []
         self.worker_heartbeat: dict[str, str] = {}
@@ -74,6 +77,8 @@ class Runtime:
             "fear_greed": {"configured": True, "healthy": self.fear_greed.fresh_value() is not None, "error": self.fear_greed.last_error},
             "llm": {"configured": bool(self.llm.available()), "providers": self.llm.available()},
             "notifications": self.notifier.channels(),
+            "telegram_bot": {"configured": self.telegram.configured, "healthy": self.telegram.configured and self.telegram.last_error is None,
+                             "error": self.telegram.last_error},
             "mt5_bridge": {"configured": self.settings.market_data_provider == "mt5" or self.mt5_store.last_seen is not None,
                            "healthy": self.mt5_store.online(), "account_mode": self.mt5_store.account_mode(),
                            "error": None if self.mt5_store.online() else "bridge offline"},
@@ -99,6 +104,8 @@ class Runtime:
                 asyncio.create_task(self._loop("equity", 300, self.monitor.snapshot_equity, delay=30)),
                 asyncio.create_task(self._loop("daily", 3600, self.monitor.hourly_maintenance, delay=120)),
             ]
+            if self.telegram.configured:
+                self.tasks.append(asyncio.create_task(self._loop("telegram", 1, self.telegram.poll_once, delay=5)))
 
     async def stop(self) -> None:
         for t in self.tasks:

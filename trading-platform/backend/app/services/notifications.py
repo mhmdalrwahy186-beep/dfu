@@ -45,7 +45,8 @@ class Notifier:
                 "discord": bool(self.s.discord_webhook_url),
                 "email": bool(self.s.smtp_host and self.s.smtp_from and self.s.notify_email_to)}
 
-    async def notify(self, category: str, title: str, body: str, severity: str = "info") -> None:
+    async def notify(self, category: str, title: str, body: str, severity: str = "info",
+                     telegram_text: str | None = None, telegram_markup: dict | None = None) -> None:
         prefs = get_state("notification_prefs", {"enabled": {c: True for c in CATEGORIES}})
         enabled = prefs.get("enabled", {}).get(category, True)
         statuses = {"in_app": "stored"}
@@ -55,7 +56,7 @@ class Notifier:
         if external:
             text = f"[{severity.upper()}] {title}\n{body}"[:3500]
             if ch["telegram"]:
-                tasks["telegram"] = self._telegram(text)
+                tasks["telegram"] = self._telegram(telegram_text or text, telegram_markup, html=telegram_text is not None)
             if ch["discord"]:
                 tasks["discord"] = self._discord(text)
             if ch["email"]:
@@ -73,10 +74,14 @@ class Notifier:
             nid = n.id
         bus.publish("notification", {"id": nid, "category": category, "severity": severity, "title": title, "body": body})
 
-    async def _telegram(self, text: str) -> bool:
+    async def _telegram(self, text: str, markup: dict | None = None, html: bool = False) -> bool:
+        body = {"chat_id": self.s.telegram_chat_id, "text": text, "disable_web_page_preview": True}
+        if markup:
+            body["reply_markup"] = markup
+        if html:
+            body["parse_mode"] = "HTML"
         async with httpx.AsyncClient(timeout=10) as c:
-            r = await c.post(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendMessage",
-                             json={"chat_id": self.s.telegram_chat_id, "text": text, "disable_web_page_preview": True})
+            r = await c.post(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendMessage", json=body)
         self._usage("telegram", r.status_code == 200)
         return r.status_code == 200
 
