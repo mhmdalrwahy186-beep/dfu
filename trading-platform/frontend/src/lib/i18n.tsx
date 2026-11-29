@@ -2,11 +2,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 const en = {
-  appName: "Aegis", tagline: "Multi-Agent Consensus Trading",
+  appName: "VX Trading", tagline: "AI multi-agent trading terminal",
   nav_dashboard: "Dashboard", nav_markets: "Markets", nav_agents: "Agent Control", nav_consensus: "Consensus",
   nav_intel: "Intelligence", nav_trades: "Trade History", nav_shadow: "Shadow Trading", nav_risk: "Risk Center",
   nav_backtest: "Backtesting", nav_learning: "Learning", nav_settings: "Settings",
-  killSwitch: "Emergency Stop", killActive: "TRADING HALTED", resume: "Resume trading",
+  killSwitch: "Emergency Stop", stopShort: "STOP", killActive: "TRADING HALTED", resume: "Resume trading",
   paper: "PAPER", live: "LIVE", simulatedFunds: "Virtual funds — not real money",
   login: "Sign in", email: "Email", password: "Password", mfa: "Authenticator code", logout: "Sign out",
   totalBalance: "Account balance", available: "Available", equity: "Portfolio equity", dailyPnl: "Daily P&L",
@@ -44,16 +44,18 @@ const en = {
   historySubtitle: "Every strategy signal the scanner found, and what happened to it.",
   account: "Account", server: "Server", lastUpdated: "Last update", maxRisk: "Max risk", sentToMt5: "Sent to MT5",
   demoOnlyRefused: "Orders are refused: only DEMO accounts are allowed.", waitingBridge: "Waiting for the bridge on your MT5 computer (see Settings → MT5).",
+  heroTitle: "Trade with a team of 20 AI agents", heroSub: "Every trade needs unanimous approval. Strict risk control. Gold on MetaTrader 5.",
+  heroStat1: "AI agents", heroStat2: "unanimous", heroStat3: "max risk / trade",
 } as const;
 
 export type Key = keyof typeof en;
 
 const ar: Partial<Record<Key, string>> = {
-  appName: "إيجيس", tagline: "تداول بإجماع الوكلاء الأذكياء",
+  appName: "VX Trading", tagline: "منصة تداول بإجماع الوكلاء الأذكياء",
   nav_dashboard: "لوحة التحكم", nav_markets: "الأسواق", nav_agents: "مركز الوكلاء", nav_consensus: "الإجماع",
   nav_intel: "الاستخبارات", nav_trades: "سجل الصفقات", nav_shadow: "التداول الظلي", nav_risk: "مركز المخاطر",
   nav_backtest: "الاختبار التاريخي", nav_learning: "التعلّم", nav_settings: "الإعدادات",
-  killSwitch: "إيقاف طارئ", killActive: "التداول متوقف", resume: "استئناف التداول",
+  killSwitch: "إيقاف طارئ", stopShort: "إيقاف", killActive: "التداول متوقف", resume: "استئناف التداول",
   paper: "ورقي", live: "حقيقي", simulatedFunds: "أموال افتراضية — ليست أموالًا حقيقية",
   login: "تسجيل الدخول", email: "البريد الإلكتروني", password: "كلمة المرور", mfa: "رمز المصادقة", logout: "تسجيل الخروج",
   totalBalance: "رصيد الحساب", available: "الرصيد المتاح", equity: "قيمة المحفظة", dailyPnl: "ربح/خسارة اليوم",
@@ -91,6 +93,8 @@ const ar: Partial<Record<Key, string>> = {
   historySubtitle: "كل إشارة وجدها الماسح، وماذا حدث لها.",
   account: "الحساب", server: "الخادم", lastUpdated: "آخر تحديث", maxRisk: "أقصى مخاطرة", sentToMt5: "أُرسل إلى MT5",
   demoOnlyRefused: "الأوامر مرفوضة: يُسمح بالحسابات التجريبية فقط.", waitingBridge: "بانتظار الجسر على جهاز MT5 (راجع الإعدادات ← MT5).",
+  heroTitle: "تداول مع فريق من 20 وكيلًا ذكيًا", heroSub: "كل صفقة تحتاج إجماعًا كاملًا. إدارة مخاطر صارمة. الذهب على ميتاتريدر 5.",
+  heroStat1: "وكيلًا ذكيًا", heroStat2: "إجماع كامل", heroStat3: "أقصى مخاطرة للصفقة",
 };
 
 type Ctx = { lang: "en" | "ar"; dir: "ltr" | "rtl"; t: (k: Key) => string; setLang: (l: "en" | "ar") => void; tz: string; setTz: (tz: string) => void };

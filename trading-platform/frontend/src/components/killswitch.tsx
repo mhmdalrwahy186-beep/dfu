@@ -35,8 +35,8 @@ export function KillSwitchButton({ active, onChange }: { active: boolean; onChan
           <OctagonX size={16} /> {t("killActive")}
         </button>
       ) : (
-        <button onClick={() => setOpen(true)} className="inline-flex h-9 items-center gap-2 rounded-lg bg-bad px-3 text-xs font-bold tracking-wider text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset,0_6px_18px_rgba(220,60,61,0.35)] hover:brightness-110">
-          <OctagonX size={16} /> {t("killSwitch")}
+        <button onClick={() => setOpen(true)} aria-label={t("killSwitch")} className="inline-flex h-9 shrink-0 items-center gap-2 rounded-lg bg-bad px-3 text-xs font-bold tracking-wider text-white shadow-[0_0_0_1px_rgba(255,255,255,0.08)_inset,0_6px_18px_rgba(220,60,61,0.35)] hover:brightness-110">
+          <OctagonX size={16} /> <span className="sm:hidden">{t("stopShort")}</span><span className="hidden sm:inline">{t("killSwitch")}</span>
         </button>
       )}
       <Modal open={open} onClose={() => setOpen(false)} title={active ? t("resume") : t("killSwitch")}>

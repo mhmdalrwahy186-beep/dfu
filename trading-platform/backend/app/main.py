@@ -43,7 +43,7 @@ def create_app(provider=None, llm=None, start_runtime: bool = True) -> FastAPI:
         yield
         await rt.stop()
 
-    app = FastAPI(title="Aegis Consensus Trading API", version="1.0.0", lifespan=lifespan,
+    app = FastAPI(title="VX Trading API", version="1.0.0", lifespan=lifespan,
                   description="Multi-agent AI trading platform with strict unanimous consensus. Paper trading by default.")
     app.add_middleware(SecurityHeadersMiddleware)
     app.add_middleware(RateLimitMiddleware, per_minute=settings.rate_limit_per_minute,

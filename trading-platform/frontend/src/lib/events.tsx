@@ -9,6 +9,9 @@ function wsUrl() {
   const env = process.env.NEXT_PUBLIC_WS_URL;
   if (env) return env;
   const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  // Local install (dashboard on :3000, API on :8000): use the same host name, so it also works
+  // from a phone on the same Wi-Fi. Behind the production reverse proxy everything is one origin.
+  if (window.location.port === "3000") return `${proto}//${window.location.hostname}:8000/ws`;
   return `${proto}//${window.location.host}/ws`;
 }
 

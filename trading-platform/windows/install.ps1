@@ -1,4 +1,4 @@
-# Aegis one-click installer for Windows (platform + MT5 bridge on this computer).
+# VX Trading one-click installer for Windows (platform + MT5 bridge on this computer).
 # Run via install.bat (double-click). Safe to run again: existing settings are kept.
 #Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
@@ -26,7 +26,7 @@ function Has-Winget { return [bool](Get-Command winget -ErrorAction SilentlyCont
 function Write-NoBom([string]$Path, [string]$Text) { [System.IO.File]::WriteAllText($Path, $Text, $Utf8) }
 
 Write-Host '=========================================================' -ForegroundColor Cyan
-Write-Host '  Aegis installer - multi-agent trading + MT5 (DEMO only)' -ForegroundColor Cyan
+Write-Host '  VX Trading installer - multi-agent trading + MT5 (DEMO only)' -ForegroundColor Cyan
 Write-Host '=========================================================' -ForegroundColor Cyan
 if (-not (Test-Path (Join-Path $Backend 'requirements.txt'))) { Fail "Run this from the trading-platform\windows folder (backend not found at $Backend)." }
 
@@ -182,7 +182,7 @@ Push-Location $Frontend
 try {
     $env:NEXT_TELEMETRY_DISABLED = '1'
     $env:BACKEND_URL = 'http://127.0.0.1:8000'
-    $env:NEXT_PUBLIC_WS_URL = 'ws://127.0.0.1:8000/ws'
+    Remove-Item Env:NEXT_PUBLIC_WS_URL -ErrorAction SilentlyContinue   # resolved in the browser (works from a phone too)
     Run 'npm.cmd' @('ci', '--no-audit', '--no-fund', '--loglevel=error') 'Installing dashboard packages'
     Run 'npm.cmd' @('run', 'build') 'Building the dashboard'
 } finally { Pop-Location }
@@ -191,5 +191,6 @@ Ok 'dashboard built'
 Write-Host "`n=========================================================" -ForegroundColor Green
 Write-Host '  Installation complete.' -ForegroundColor Green
 Write-Host '  Next: keep MT5 open (DEMO, Algo Trading ON) and double-click start.bat' -ForegroundColor Green
+Write-Host '  To use it from your phone on the same Wi-Fi: start-phone.bat' -ForegroundColor Green
 Write-Host '=========================================================' -ForegroundColor Green
 Read-Host 'Press Enter to close'

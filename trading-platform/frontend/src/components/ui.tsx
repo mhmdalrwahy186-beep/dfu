@@ -9,11 +9,11 @@ export function Card({ title, actions, children, className, subtitle }: {
   title?: React.ReactNode; subtitle?: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode; className?: string;
 }) {
   return (
-    <section className={cx("glass rounded-xl p-4 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_8px_24px_rgba(0,0,0,0.25)]", className)}>
+    <section className={cx("glass glow-edge rounded-xl p-4 shadow-[0_1px_0_rgba(255,255,255,0.03)_inset,0_10px_30px_rgba(0,0,0,0.45)]", className)}>
       {(title || actions) && (
         <header className="mb-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
-            {title && <h2 className="truncate text-[13px] font-semibold tracking-wide text-ink-2 uppercase">{title}</h2>}
+            {title && <h2 className="flex items-center gap-2 truncate text-[13px] font-semibold tracking-wider text-ink-2 uppercase"><span className="h-3 w-0.5 rounded bg-accent shadow-[0_0_8px_var(--accent-glow)]" />{title}</h2>}
             {subtitle && <p className="mt-0.5 text-xs text-ink-3">{subtitle}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -26,7 +26,7 @@ export function Card({ title, actions, children, className, subtitle }: {
 
 export function Stat({ label, value, sub, tone, icon }: { label: string; value: React.ReactNode; sub?: React.ReactNode; tone?: "good" | "bad" | "warn"; icon?: React.ReactNode }) {
   return (
-    <div className="glass rounded-xl px-4 py-3">
+    <div className="glass glow-edge rounded-xl px-4 py-3">
       <div className="flex items-center justify-between text-[11px] font-medium tracking-wide text-ink-3 uppercase">
         <span>{label}</span>{icon}
       </div>
@@ -46,7 +46,7 @@ export function Button({ children, variant = "default", size = "md", className, 
         "inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50",
         size === "sm" ? "h-8 px-2.5 text-xs" : "h-9 px-3.5 text-sm",
         variant === "default" && "border border-line bg-surface-2 text-ink hover:bg-surface-3",
-        variant === "primary" && "bg-accent text-white hover:brightness-110",
+        variant === "primary" && "bg-gradient-to-b from-[#ffd75e] to-[#f5b301] font-semibold text-black shadow-[0_6px_20px_rgba(245,179,1,0.3)] hover:brightness-110",
         variant === "danger" && "bg-bad text-white hover:brightness-110",
         variant === "ghost" && "text-ink-2 hover:bg-surface-2 hover:text-ink",
         className,
@@ -83,7 +83,7 @@ const TONES: Record<string, string> = {
   good: "bg-[var(--good-soft)] text-good border-[color:var(--good)]/30",
   bad: "bg-[var(--critical-soft)] text-[#ff7a7b] border-[color:var(--critical)]/30",
   warn: "bg-[var(--warning-soft)] text-warn border-[color:var(--warning)]/30",
-  info: "bg-[var(--accent-soft)] text-[#7db6f5] border-[color:var(--accent)]/30",
+  info: "bg-[var(--accent-soft)] text-accent-2 border-[color:var(--accent)]/30",
   muted: "bg-surface-2 text-ink-2 border-line",
 };
 

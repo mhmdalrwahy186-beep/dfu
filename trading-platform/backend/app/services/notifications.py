@@ -89,7 +89,7 @@ class Notifier:
 
     def _email(self, subject: str, body: str) -> bool:
         msg = EmailMessage()
-        msg["Subject"], msg["From"], msg["To"] = f"[Aegis] {subject}", self.s.smtp_from, self.s.notify_email_to
+        msg["Subject"], msg["From"], msg["To"] = f"[VX Trading] {subject}", self.s.smtp_from, self.s.notify_email_to
         msg.set_content(body)
         with smtplib.SMTP(self.s.smtp_host, self.s.smtp_port, timeout=15) as smtp:
             smtp.starttls()

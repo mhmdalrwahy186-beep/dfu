@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
     # --- Application -----------------------------------------------------------------
-    app_name: str = "Aegis Consensus Trading"
+    app_name: str = "VX Trading"
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./aegis.db"
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]

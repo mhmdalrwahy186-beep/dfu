@@ -1,4 +1,6 @@
-# Aegis — Multi-Agent Consensus Trading Platform
+# VX Trading — Multi-Agent Consensus Trading Platform
+
+_(internal code name: Aegis)_
 
 A risk-controlled, auditable trading platform where **20 specialized agents** evaluate the
 same frozen market snapshot independently, and a **deterministic unanimous-consensus engine**

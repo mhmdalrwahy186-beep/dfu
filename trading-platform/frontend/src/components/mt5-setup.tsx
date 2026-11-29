@@ -18,7 +18,7 @@ export function MT5Setup() {
   };
   const d = st.data;
   return (
-    <Card title="MetaTrader 5 (MT5)" subtitle="Connect your MT5 terminal on Windows through the Aegis bridge. Demo accounts only."
+    <Card title="MetaTrader 5 (MT5)" subtitle="Connect your MT5 terminal on Windows through the VX bridge. Demo accounts only."
       actions={d && <Badge tone={d.online ? "good" : "bad"}>{d.online ? "bridge online" : "bridge offline"}</Badge>}>
       <ol className="list-decimal space-y-1 ps-5 text-xs text-ink-2">
         <li>Server: set <code className="num">MARKET_DATA_PROVIDER=mt5</code> and <code className="num">WATCHLIST=XAUUSD</code>, then restart. {d && (d.provider_is_mt5 ? <Badge tone="good">done</Badge> : <Badge tone="warn">not yet</Badge>)}</li>
@@ -38,9 +38,9 @@ export function MT5Setup() {
           <dl className="grid grid-cols-2 gap-y-1">
             <dt className="text-ink-3">Account</dt><dd><Badge tone={d.account.mode === "DEMO" ? "good" : "bad"}>{d.account.mode}</Badge> <span className="num">{d.account.login}</span></dd>
             <dt className="text-ink-3">Server</dt><dd>{d.account.server}</dd>
-            <dt className="text-ink-3">Balance / equity</dt><dd className="num">{fmtNum(d.account.balance, 2)} / {fmtNum(d.account.equity, 2)} {d.account.currency}</dd>
-            <dt className="text-ink-3">Leverage</dt><dd className="num">1:{d.account.leverage} (Aegis uses no leverage)</dd>
-            <dt className="text-ink-3">Server time</dt><dd className="num">UTC{d.utc_offset_seconds !== null ? `${d.utc_offset_seconds >= 0 ? "+" : ""}${d.utc_offset_seconds / 3600}h` : " ?"}</dd>
+            <dt className="text-ink-3">Balance / equity</dt><dd className="num" dir="ltr">{fmtNum(d.account.balance, 2)} / {fmtNum(d.account.equity, 2)} {d.account.currency}</dd>
+            <dt className="text-ink-3">Leverage</dt><dd className="num" dir="ltr">1:{d.account.leverage} · VX uses no leverage</dd>
+            <dt className="text-ink-3">Server time</dt><dd className="num" dir="ltr">UTC{d.utc_offset_seconds !== null ? `${d.utc_offset_seconds >= 0 ? "+" : ""}${d.utc_offset_seconds / 3600}h` : " ?"}</dd>
             <dt className="text-ink-3">Last update</dt><dd className="num">{d.last_seen ? `${ago(d.last_seen)} ago` : "—"}</dd>
           </dl>
           <div>

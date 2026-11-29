@@ -1,6 +1,6 @@
 "use client";
 import {
-  Activity, BarChart3, Bot, BrainCircuit, CandlestickChart, FlaskConical, Ghost, History, LayoutDashboard, LogOut, Menu,
+  Activity, Bot, BrainCircuit, CandlestickChart, FlaskConical, Ghost, History, LayoutDashboard, LogOut, Menu,
   Newspaper, Radio, Settings, ShieldAlert, Vote, X, Zap,
 } from "lucide-react";
 import Link from "next/link";
@@ -12,6 +12,8 @@ import { useEventRefresh, useEvents } from "@/lib/events";
 import { cx } from "@/lib/format";
 import { type Key, useI18n } from "@/lib/i18n";
 import { KillSwitchButton } from "./killswitch";
+import { MarketBackdrop } from "./market-backdrop";
+import { TickerTape } from "./ticker-tape";
 import { Badge, DataModeBadge } from "./ui";
 
 const NAV: { href: string; key: Key; icon: React.ComponentType<{ size?: number }> }[] = [
@@ -56,7 +58,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
         const active = href === "/" ? path === "/" : path.startsWith(href);
         return (
           <Link key={href} href={href} className={cx("flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors",
-            active ? "bg-[var(--accent-soft)] text-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}>
+            active ? "bg-[var(--accent-soft)] text-ink shadow-[inset_2px_0_0_var(--accent)] rtl:shadow-[inset_-2px_0_0_var(--accent)]" : "text-ink-2 hover:bg-surface-2 hover:text-ink")}>
             <Icon size={16} /> <span>{t(key)}</span>
             {active && <span className="ms-auto h-1.5 w-1.5 rounded-full bg-accent" />}
           </Link>
@@ -66,7 +68,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="flex min-h-screen">
+    <div className="relative isolate flex min-h-screen">
+      <MarketBackdrop />
       <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-e border-line bg-surface-0/70 p-3 backdrop-blur lg:flex">
         <Brand />
         <div className="mt-4 flex-1 overflow-y-auto">{nav}</div>
@@ -83,7 +86,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur sm:px-5">
+        <div className="sticky top-0 z-30">
+        <TickerTape />
+        <header className="flex h-14 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur sm:px-5">
           <button className="rounded-md p-1.5 text-ink-2 hover:bg-surface-2 lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={18} /></button>
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
             {s?.execution?.venue !== "mt5" && <Badge tone={s?.trading_mode === "live" ? "bad" : "info"} title={t("simulatedFunds")}>{s?.trading_mode === "live" ? t("live") : t("paper")}</Badge>}
@@ -102,6 +107,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <button onClick={logout} className="rounded-md p-1.5 text-ink-3 hover:bg-surface-2 hover:text-ink" aria-label={t("logout")}><LogOut size={16} /></button>
           </div>
         </header>
+        </div>
         {s?.kill_switch?.active && (
           <div className="border-b border-[color:var(--critical)]/40 bg-[var(--critical-soft)] px-5 py-2 text-xs text-[#ffb0b1]">
             <ShieldAlert size={13} className="me-1 inline" /> {t("killActive")}: {s.kill_switch.reason}
@@ -118,15 +124,21 @@ export function Shell({ children }: { children: React.ReactNode }) {
   );
 }
 
+export function VxMark({ size = 32 }: { size?: number }) {
+  return (
+    <div style={{ width: size, height: size }} className="relative flex shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-[#ffe08a] via-[#f5b301] to-[#a87400] shadow-[0_6px_22px_rgba(245,179,1,0.45)]">
+      <span className="font-black tracking-tighter text-black" style={{ fontSize: size * 0.42 }}>VX</span>
+    </div>
+  );
+}
+
 function Brand() {
   const { t } = useI18n();
   return (
     <div className="flex items-center gap-2.5 px-1">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#338ced] to-[#00a888] shadow-[0_6px_18px_rgba(51,140,237,0.35)]">
-        <BarChart3 size={17} className="text-white" />
-      </div>
+      <VxMark />
       <div className="leading-tight">
-        <div className="text-sm font-bold tracking-wide">{t("appName")}</div>
+        <div className="text-sm font-black tracking-widest"><span className="text-gold">VX</span> TRADING</div>
         <div className="text-[10px] text-ink-3">{t("tagline")}</div>
       </div>
     </div>
