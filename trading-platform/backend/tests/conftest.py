@@ -11,7 +11,7 @@ import pytest
 
 _TMP = tempfile.mkdtemp(prefix="aegis-test-")
 os.environ.update({
-    "DATABASE_URL": f"sqlite:///{_TMP}/test.db", "ENVIRONMENT": "test", "MARKET_DATA_PROVIDER": "simulated",
+    "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", f"sqlite:///{_TMP}/test.db"), "ENVIRONMENT": "test", "MARKET_DATA_PROVIDER": "simulated",
     "RUN_BACKGROUND_WORKER": "false", "SECRET_KEY": "test-secret-key-test-secret-key-0123456789",
     "RATE_LIMIT_PER_MINUTE": "100000", "LOGIN_RATE_LIMIT_PER_MINUTE": "1000",
 })

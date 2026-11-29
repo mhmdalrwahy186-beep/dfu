@@ -20,7 +20,6 @@ class Settings(BaseSettings):
     app_name: str = "Aegis Consensus Trading"
     environment: Literal["development", "test", "production"] = "development"
     database_url: str = "sqlite:///./aegis.db"
-    redis_url: str | None = None
     cors_origins: list[str] = ["http://localhost:3000"]
     # Secret used to sign session tokens. MUST be set in production.
     secret_key: str = Field(default="dev-insecure-change-me-dev-insecure-change-me", min_length=32)

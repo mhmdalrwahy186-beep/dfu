@@ -25,6 +25,8 @@ def hash_password(password: str) -> str:
 
 
 def verify_password(password: str, hashed: str) -> bool:
+    if len(password.encode()) > 72:
+        return False
     try:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except ValueError:
@@ -39,6 +41,8 @@ def validate_password_strength(password: str) -> list[str]:
         problems.append("a digit")
     if not any(c.isalpha() for c in password):
         problems.append("a letter")
+    if len(password.encode()) > 72:
+        problems.append("at most 72 bytes (bcrypt limit)")
     return problems
 
 

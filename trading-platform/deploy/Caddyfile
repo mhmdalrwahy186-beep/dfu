@@ -1,0 +1,12 @@
+# Single origin: API + WebSocket go to FastAPI, everything else to Next.js.
+# Caddy obtains and renews HTTPS certificates automatically for a real DOMAIN.
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	@backend path /api/* /ws /docs /openapi.json
+	reverse_proxy @backend backend:8000
+	reverse_proxy frontend:3000
+}
