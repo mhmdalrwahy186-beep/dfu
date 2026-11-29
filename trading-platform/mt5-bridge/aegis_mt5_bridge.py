@@ -77,7 +77,7 @@ def load_config(path: Path | None = None) -> Config:
     if path.exists():
         cp = configparser.ConfigParser()
         cp.optionxform = str
-        cp.read(path, encoding="utf-8")
+        cp.read(path, encoding="utf-8-sig")  # tolerate the BOM Notepad may add
         if cp.has_section("bridge"):
             values.update(dict(cp.items("bridge")))
     for k in ("AEGIS_URL", "AEGIS_BRIDGE_TOKEN", "SYMBOLS", "MT5_PATH", "UTC_OFFSET_HOURS", "SNAPSHOT_SECONDS",
