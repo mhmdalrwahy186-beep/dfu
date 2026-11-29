@@ -1,6 +1,6 @@
 "use client";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { CandleChart, type Level, type Marker } from "@/components/candle-chart";
 import { Badge, Card, DataModeBadge, ErrorNote, PageHeader, Select, Skeleton, Tabs } from "@/components/ui";
 import { useApi } from "@/lib/api";
@@ -13,11 +13,12 @@ function Markets() {
   const { t, lang } = useI18n();
   const params = useSearchParams();
   const wl = useApi<any[]>("/market/watchlist", 10000);
-  const [symbol, setSymbol] = useState(params.get("symbol") ?? "BTCUSDT");
+  const [symbol, setSymbol] = useState(params.get("symbol") ?? "");
+  useEffect(() => { if (!symbol && wl.data?.[0]) setSymbol(wl.data[0].symbol); }, [symbol, wl.data]);
   const [tf, setTf] = useState("1h");
   const [ov, setOv] = useState<Record<string, boolean>>({ ema20: true, ema50: true, ema200: true, bb: false, sr: true, trades: true });
-  const c = useApi<any>(`/market/candles?symbol=${symbol}&timeframe=${tf}&limit=500`, 15000);
-  const book = useApi<any>(`/market/orderbook?symbol=${symbol}`, 5000);
+  const c = useApi<any>(symbol ? `/market/candles?symbol=${symbol}&timeframe=${tf}&limit=500` : null, 15000);
+  const book = useApi<any>(symbol ? `/market/orderbook?symbol=${symbol}` : null, 5000);
   const positions = useApi<any[]>("/positions?status=all", 30000);
 
   const overlays = useMemo(() => {

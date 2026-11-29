@@ -20,6 +20,8 @@ class CalendarEngine:
         self._client = client
         self.last_success_at: datetime | None = None
         self.last_error: str | None = None
+        self.last_attempt_at: datetime | None = None
+        self.min_interval = timedelta(hours=1)  # feeds update at most hourly; be a polite client
 
     def has_data(self, now: datetime | None = None) -> bool:
         now = now or datetime.now(UTC)
@@ -43,7 +45,7 @@ class CalendarEngine:
             if when.tzinfo is None:
                 when = when.replace(tzinfo=UTC)
             title = clean_text(r.get("title", ""), 255)
-            impact = str(r.get("impact", "low")).lower()
+            impact = str(r.get("impact", "low")).lower()  # e.g. "High" / "Medium" / "Low" / "Holiday"
             if any(k in title.lower() for k in HIGH_IMPACT_KEYWORDS) and impact not in ("high",):
                 impact = "high" if impact == "medium" else impact
             out.append({"title": title, "country": clean_text(r.get("country", ""), 16).upper(),
@@ -64,9 +66,13 @@ class CalendarEngine:
                     added += 1
         return added
 
-    async def refresh(self) -> dict:
+    async def refresh(self, force: bool = False) -> dict:
         if not self.url:
             return {"configured": self.configured, "source": "manual" if self.configured else None, "added": 0}
+        now = datetime.now(UTC)
+        if not force and self.last_attempt_at and now - self.last_attempt_at < self.min_interval:
+            return {"configured": True, "skipped": "fetched less than an hour ago"}
+        self.last_attempt_at = now
         client = self._client or httpx.AsyncClient(timeout=15)
         try:
             r = await client.get(self.url)
@@ -98,6 +104,6 @@ class CalendarEngine:
                 EconomicEvent.scheduled_at <= now + timedelta(hours=hours)).order_by(EconomicEvent.scheduled_at)))
 
     def status(self) -> dict:
-        return {"configured": self.configured, "feed_url_set": bool(self.url),
+        return {"configured": self.configured, "feed_url_set": bool(self.url), "feed_url": self.url,
                 "last_success_at": self.last_success_at.isoformat() if self.last_success_at else None,
                 "last_error": self.last_error}

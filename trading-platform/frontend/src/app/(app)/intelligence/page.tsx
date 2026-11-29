@@ -90,6 +90,42 @@ export default function Intelligence() {
   );
 }
 
+const FF_FEED = "https://nfs.faireconomy.media/ff_calendar_thisweek.json";
+
+function CalendarFeed({ onChange }: { onChange: () => void }) {
+  const { can } = useAuth();
+  const st = useApi<any>("/intel/status");
+  const [url, setUrl] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const cur = st.data?.calendar;
+  const save = async (u: string | null) => {
+    setErr(null); setMsg(null);
+    try {
+      const r = await api<any>("/settings/calendar-url", { method: "PUT", body: { url: u } });
+      setMsg(r.refresh?.error ? `Saved, but fetching failed: ${r.refresh.error}` : `Saved. ${r.refresh?.added ?? 0} new events loaded.`);
+      st.reload(); onChange();
+    } catch (e) { setErr((e as Error).message); }
+  };
+  return (
+    <div className="mb-4 rounded-lg border border-line bg-surface-0 p-3 text-xs">
+      <div className="mb-1 font-semibold text-ink-2">Automatic calendar feed</div>
+      <p className="text-ink-3">{cur?.feed_url_set ? <>Current feed: <code className="num break-all">{cur.feed_url}</code>{cur.last_success_at ? " · last update OK" : cur.last_error ? ` · error: ${cur.last_error}` : ""}</> : "No feed configured: events must be entered manually below."}</p>
+      {can("admin") && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="primary" onClick={() => save(FF_FEED)}>Use ForexFactory weekly feed</Button>
+          <Input className="max-w-sm" placeholder="or another https:// JSON feed" value={url} onChange={(e) => setUrl(e.target.value)} />
+          <Button size="sm" onClick={() => save(url || null)}>Save URL</Button>
+          {cur?.feed_url_set && <Button size="sm" variant="ghost" onClick={() => save(null)}>Remove feed</Button>}
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-ink-3">ForexFactory is a third-party source (refreshed at most hourly). Cross-check important releases with the official agency schedule.</p>
+      {msg && <p className="mt-1 text-good">{msg}</p>}
+      <ErrorNote error={err} />
+    </div>
+  );
+}
+
 function CalendarTab({ cal }: { cal: any }) {
   const { t, tz, lang } = useI18n();
   const { can } = useAuth();
@@ -102,6 +138,7 @@ function CalendarTab({ cal }: { cal: any }) {
   };
   return (
     <Card title={t("calendar")} subtitle={`Times shown in ${tz}`}>
+      <CalendarFeed onChange={cal.reload} />
       {!cal.data?.length ? <Empty>No scheduled events. The Economic Calendar agent abstains (blocking trades) until a source is configured or events are entered.</Empty> : (
         <ul className="space-y-1.5">{cal.data.map((e: any) => (
           <li key={e.id} className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-0 px-3 py-2 text-sm">

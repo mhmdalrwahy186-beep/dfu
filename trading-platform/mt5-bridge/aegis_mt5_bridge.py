@@ -55,6 +55,7 @@ class Config:
         self.candle_seconds = float(values.get("CANDLE_SECONDS", "60"))
         self.poll_seconds = float(values.get("POLL_SECONDS", "2"))
         self.history_bars = int(values.get("HISTORY_BARS", "5000"))
+        self.history_refresh_hours = float(values.get("HISTORY_REFRESH_HOURS", "6"))
 
     def validate(self) -> list[str]:
         problems = []
@@ -81,7 +82,7 @@ def load_config(path: Path | None = None) -> Config:
         if cp.has_section("bridge"):
             values.update(dict(cp.items("bridge")))
     for k in ("AEGIS_URL", "AEGIS_BRIDGE_TOKEN", "SYMBOLS", "MT5_PATH", "UTC_OFFSET_HOURS", "SNAPSHOT_SECONDS",
-              "CANDLE_SECONDS", "POLL_SECONDS", "HISTORY_BARS"):
+              "CANDLE_SECONDS", "POLL_SECONDS", "HISTORY_BARS", "HISTORY_REFRESH_HOURS"):
         if os.environ.get(k):
             values[k] = os.environ[k]
     return Config(values)
@@ -339,6 +340,10 @@ class Bridge:
         last_snap = last_candles = 0.0
         while True:
             now = self.clock()
+            # Re-upload periodically so a restarted server (or a new database) always gets history,
+            # and backtests include recent bars. The server ignores bars it already has.
+            if history_done and now - last_history_try >= self.cfg.history_refresh_hours * 3600:
+                history_done = False
             if not history_done and now - last_history_try >= 60:
                 last_history_try = now
                 try:

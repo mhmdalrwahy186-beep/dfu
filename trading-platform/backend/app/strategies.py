@@ -16,6 +16,8 @@ COMPATIBLE_REGIMES = {
     "momentum": {"strong_bull", "weak_bull", "strong_bear", "weak_bear", "high_volatility"},
     "mean_reversion": {"sideways", "low_volatility"},
     "breakout": {"sideways", "low_volatility", "weak_bull", "weak_bear"},
+    "trend_pullback": {"strong_bull", "weak_bull", "strong_bear", "weak_bear"},
+    "session_breakout": {"sideways", "low_volatility", "weak_bull", "weak_bear", "strong_bull", "strong_bear"},
     "volatility": {"low_volatility", "sideways"},
 }
 
@@ -46,6 +48,18 @@ SPECS: dict[str, StrategySpec] = {
         "breakout", "Donchian Breakout",
         "Close above the prior 20-bar high with volume expansion.",
         {"lookback": 20, "vol_ratio": 1.8, "sl_atr": 2.0, "tp_atr": 5.0}, {"lookback": [20, 30, 55], "vol_ratio": [1.5, 1.8, 2.2]}),
+    "trend_pullback": StrategySpec(
+        "trend_pullback", "Trend Pullback (gold)",
+        "In an EMA50>EMA200 trend, buys a pullback that tags the EMA20 and closes back above it with RSI 40-60 "
+        "and turning MACD momentum. Suited to trending metals.",
+        {"rsi_low": 40.0, "rsi_high": 60.0, "touch_pct": 0.15, "sl_atr": 1.5, "tp_atr": 3.5},
+        {"rsi_low": [35.0, 40.0], "touch_pct": [0.1, 0.15, 0.25], "tp_atr": [3.5, 4.0]}),
+    "session_breakout": StrategySpec(
+        "session_breakout", "London Session Breakout (gold)",
+        "Builds the Asian-session range (00:00-07:00 UTC) and trades a close above/below it between 07:00 and "
+        "12:00 UTC when the range is neither too narrow nor too wide versus ATR. Use on 1h or lower timeframes.",
+        {"start_hour": 7, "end_hour": 12, "min_range_atr": 0.8, "max_range_atr": 4.0, "sl_atr": 1.5, "tp_atr": 3.5},
+        {"min_range_atr": [0.6, 0.8, 1.0], "tp_atr": [3.0, 3.5, 4.0]}),
     "volatility": StrategySpec(
         "volatility", "Volatility Squeeze Expansion",
         "Bollinger bandwidth in its lowest 20% then a close above the upper band.",
@@ -72,6 +86,8 @@ class Precomputed:
     bb_low: np.ndarray
     vol_ratio: np.ndarray
     roc10: np.ndarray
+    hour: np.ndarray   # UTC hour of each bar's open
+    day: np.ndarray    # UTC calendar day ordinal of each bar
 
 
 def precompute(candles) -> Precomputed:
@@ -87,8 +103,10 @@ def precompute(candles) -> Precomputed:
         vr = np.where(prev_avg > 0, v / prev_avg, np.nan)
         roc = np.full_like(c, np.nan)
         roc[10:] = (c[10:] / c[:-10] - 1) * 100
+    hour = np.array([cd.open_time.hour for cd in candles], dtype=int)
+    day = np.array([cd.open_time.toordinal() for cd in candles], dtype=int)
     return Precomputed(o, h, low, c, v, ind.ema(c, 20), ind.ema(c, 50), ind.ema(c, 200), ind.rsi(c), mh,
-                       ind.atr(h, low, c), adx, bu, bm, bl, vr, roc)
+                       ind.atr(h, low, c), adx, bu, bm, bl, vr, roc, hour, day)
 
 
 def _rolling_max_prior(x: np.ndarray, n: int) -> np.ndarray:
@@ -130,6 +148,36 @@ def signals(key: str, p: Precomputed, params: dict | None = None, allow_short: b
             up = (c > hi) & (p.vol_ratio > prm["vol_ratio"])
             dn = (c < lo) & (p.vol_ratio > prm["vol_ratio"])
             sig = np.where(up, 1, np.where(dn, -1, 0))
+        elif key == "trend_pullback":
+            tp = prm["touch_pct"] / 100
+            prev_mh = np.roll(p.macd_hist, 1)
+            prev_mh[0] = np.nan
+            up = ((p.ema50 > p.ema200) & (c > p.ema200) & (p.low <= p.ema20 * (1 + tp)) & (c > p.ema20)
+                  & (p.rsi >= prm["rsi_low"]) & (p.rsi <= prm["rsi_high"]) & (p.macd_hist > prev_mh))
+            dn = ((p.ema50 < p.ema200) & (c < p.ema200) & (p.h >= p.ema20 * (1 - tp)) & (c < p.ema20)
+                  & (p.rsi <= 100 - prm["rsi_low"]) & (p.rsi >= 100 - prm["rsi_high"]) & (p.macd_hist < prev_mh))
+            sig[1:] = np.where(up[1:] & ~up[:-1], 1, np.where(dn[1:] & ~dn[:-1], -1, 0))
+        elif key == "session_breakout":
+            # Causal: the Asian range only uses bars of the same UTC day that already closed before 07:00.
+            start, end = int(prm["start_hour"]), int(prm["end_hour"])
+            hi = lo = np.nan
+            cur_day, traded = None, False
+            for i in range(len(c)):
+                if p.day[i] != cur_day:
+                    cur_day, hi, lo, traded = p.day[i], np.nan, np.nan, False
+                if p.hour[i] < start:
+                    hi = p.h[i] if np.isnan(hi) else max(hi, p.h[i])
+                    lo = p.low[i] if np.isnan(lo) else min(lo, p.low[i])
+                    continue
+                if traded or p.hour[i] >= end or np.isnan(hi) or np.isnan(p.atr[i]) or i == 0:
+                    continue
+                width = (hi - lo) / p.atr[i]
+                if not (prm["min_range_atr"] <= width <= prm["max_range_atr"]):
+                    continue
+                if c[i] > hi >= c[i - 1]:
+                    sig[i], traded = 1, True
+                elif c[i] < lo <= c[i - 1]:
+                    sig[i], traded = -1, True
         elif key == "volatility":
             width = (p.bb_up - p.bb_low) / p.bb_mid
             pct = np.full_like(c, np.nan)

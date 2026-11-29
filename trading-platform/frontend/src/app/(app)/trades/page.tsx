@@ -25,7 +25,7 @@ export default function Trades() {
         actions={<a href={downloadUrl(`/trades/export.csv${qs ? `?${qs}` : ""}`)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3.5 text-sm hover:bg-surface-3"><Download size={14} /> {t("exportCsv")}</a>} />
       <div className="flex flex-wrap gap-2">
         <Input placeholder={t("symbol")} value={symbol} onChange={(e) => setSymbol(e.target.value.toUpperCase())} className="w-36" />
-        <Select value={strategy} onChange={(e) => setStrategy(e.target.value)} options={[{ value: "", label: "All strategies" }, ...["trend_following", "momentum", "mean_reversion", "breakout", "volatility"].map((s) => ({ value: s, label: s }))]} />
+        <Select value={strategy} onChange={(e) => setStrategy(e.target.value)} options={[{ value: "", label: "All strategies" }, ...["trend_following", "trend_pullback", "session_breakout", "momentum", "breakout", "volatility", "mean_reversion"].map((s) => ({ value: s, label: s }))]} />
         <Select value={days} onChange={(e) => setDays(e.target.value)} options={[{ value: "", label: "All time" }, { value: "1", label: "24h" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "365", label: "1 year" }]} />
         <span className="ms-auto self-center text-xs text-ink-3">{data?.length ?? 0} trades · P&L <Pnl v={totals.pnl} /> · fees <span className="num">{fmtNum(totals.fees, 4)}</span></span>
       </div>

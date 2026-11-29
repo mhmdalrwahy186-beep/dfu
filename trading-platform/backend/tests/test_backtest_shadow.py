@@ -75,3 +75,14 @@ def test_shadow_conservative_when_both_hit():
 def test_shadow_unresolved_without_future_data():
     t0 = datetime.now(UTC)
     assert simulate_outcome(_shadow(t0), [], t0 + timedelta(minutes=1)) is None
+
+
+def test_metrics_are_json_safe_without_losses():
+    import json
+
+    from app.services.backtest import compute_metrics
+
+    t = [{"pnl": 5.0, "r_multiple": 1.0, "fees": 0.1}, {"pnl": 3.0, "r_multiple": 0.6, "fees": 0.1}]
+    m = compute_metrics([(None, 1000.0), (None, 1008.0)], t, 1000.0, "1h")
+    assert m["profit_factor"] is None and m["profit_factor_infinite"] is True
+    json.dumps(m, allow_nan=False)  # would raise on inf/nan

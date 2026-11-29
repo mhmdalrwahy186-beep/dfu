@@ -3,6 +3,7 @@ import { Activity, Bot, Cpu, Database, Gauge, Plug, Wallet } from "lucide-react"
 import Link from "next/link";
 import { useState } from "react";
 import { EquityChart, VoteBar } from "@/components/charts";
+import { LiveSymbolCard, SessionClock } from "@/components/live-hero";
 import { ProposalDetail } from "@/components/proposal-detail";
 import type { SystemStatus } from "@/components/shell";
 import { Badge, Card, DataModeBadge, Empty, ErrorNote, Modal, Pnl, Stat, StatusPill, Table, Td } from "@/components/ui";
@@ -21,6 +22,8 @@ export default function Dashboard() {
   const pos = useApi<any[]>("/positions?status=open", 15000);
   const notes = useApi<any[]>("/notifications?limit=8", 30000);
   const [sel, setSel] = useState<string | null>(null);
+  const mt5 = useApi<any>(st.data?.market?.provider === "mt5" ? "/mt5/status" : null, 15000);
+  const mt5Open = !!mt5.data?.online && Object.values<any>(mt5.data.symbols ?? {}).some((x) => (x.tick_age_s ?? 1e9) < 120);
   useEventRefresh(["consensus", "position", "order"], () => { props.reload(); pf.reload(); pos.reload(); });
   useEventRefresh(["agent.status", "notification"], () => { agents.reload(); notes.reload(); });
 
@@ -35,6 +38,12 @@ export default function Dashboard() {
   return (
     <div className="space-y-4">
       <ErrorNote error={pf.error || st.error} />
+      {s?.watchlist?.[0] && (
+        <div className="grid gap-4 xl:grid-cols-3">
+          <LiveSymbolCard symbol={s.watchlist[0]} className="xl:col-span-2" />
+          <SessionClock />
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-6">
         <Stat label={t("totalBalance")} value={fmtMoney(p?.cash_balance, ccy, lang)} sub={p?.funds_label ?? t("simulatedFunds")} icon={<Wallet size={13} />} />
         <Stat label={t("available")} value={fmtNum(p?.available_balance, 2, lang)} />
@@ -58,7 +67,9 @@ export default function Dashboard() {
           <ul className="space-y-2 text-sm">
             <Row icon={<Gauge size={14} />} label={t("tradingMode")} value={<Badge tone="info">{s?.trading_mode?.toUpperCase() ?? "—"}</Badge>} />
             <Row icon={<Database size={14} />} label={t("dataMode")} value={<DataModeBadge mode={s?.data_mode} />} />
-            <Row icon={<Activity size={14} />} label={t("marketStatus")} value={s?.market?.last_error ? <Badge tone="bad">{t("unavailable")}</Badge> : <Badge tone="good">24/7 crypto</Badge>} />
+            <Row icon={<Activity size={14} />} label={t("marketStatus")} value={s?.market?.last_error ? <Badge tone="bad">{t("unavailable")}</Badge>
+              : s?.market?.provider === "mt5" ? (mt5Open ? <Badge tone="good">{lang === "ar" ? "مفتوح · أسعار حية" : "open · live ticks"}</Badge> : <Badge tone="warn">{lang === "ar" ? "مغلق / لا أسعار" : "closed / no ticks"}</Badge>)
+              : <Badge tone="good">24/7 crypto</Badge>} />
             <Row icon={<Cpu size={14} />} label={t("lastUpdate")} value={<span className="num text-xs">{s?.market?.last_success_at ? `${ago(s.market.last_success_at)} ago` : "never"}</span>} />
             <Row icon={<Activity size={14} />} label="Last scan" value={<span className="num text-xs">{s?.last_scan?.at ? `${ago(s.last_scan.at)} ago` : "—"}</span>} />
           </ul>

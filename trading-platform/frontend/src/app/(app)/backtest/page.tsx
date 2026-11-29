@@ -2,13 +2,14 @@
 import { Download, FlaskConical, ShieldCheck } from "lucide-react";
 import { useEffect, useState } from "react";
 import { DrawdownChart, EquityChart } from "@/components/charts";
+import { ValidateAll } from "@/components/validate-all";
 import { Badge, Button, Card, DataModeBadge, Empty, ErrorNote, Field, Input, PageHeader, Pnl, Select, Stat, Table, Td } from "@/components/ui";
 import { api, downloadUrl, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { fmtNum, fmtPct, fmtTime } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
-const STRATS = ["trend_following", "momentum", "mean_reversion", "breakout", "volatility"];
+const STRATS = ["trend_following", "trend_pullback", "session_breakout", "momentum", "breakout", "volatility", "mean_reversion"];
 
 export default function Backtest() {
   const { t, tz, lang } = useI18n();
@@ -75,6 +76,8 @@ export default function Backtest() {
           <div className="mt-1 text-ink-3">{vmsg.next_step}</div>
         </div>}
       </Card>
+
+      <ValidateAll body={f} />
 
       {detail && (
         <Card title={`${detail.strategy} · ${detail.symbols.join(",")}`} actions={<><DataModeBadge mode={detail.data_source} />

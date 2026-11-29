@@ -13,6 +13,7 @@ import { cx } from "@/lib/format";
 import { type Key, useI18n } from "@/lib/i18n";
 import { KillSwitchButton } from "./killswitch";
 import { MarketBackdrop } from "./market-backdrop";
+import { SignalAlerts } from "./signal-alerts";
 import { TickerTape } from "./ticker-tape";
 import { Badge, DataModeBadge } from "./ui";
 
@@ -98,6 +99,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <Badge tone={connected ? "good" : "muted"}><Radio size={11} /> {connected ? "WS" : "WS off"}</Badge>
             {s && !s.worker.enabled && <Badge tone="warn" title="Background worker disabled">worker off</Badge>}
           </div>
+          <SignalAlerts />
           <KillSwitchButton active={!!s?.kill_switch?.active} onChange={status.reload} />
           <button onClick={() => setLang(lang === "en" ? "ar" : "en")} className="h-9 rounded-lg border border-line px-2.5 text-xs font-semibold text-ink-2 hover:bg-surface-2" aria-label={t("language")}>
             {lang === "en" ? "العربية" : "EN"}

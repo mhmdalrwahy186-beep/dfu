@@ -52,7 +52,7 @@ def _filters_pass(candles: list[Candle], i: int, direction: int, strategy: str) 
         return False, f"regime {reg['regime']}"
     if reg["regime"] not in st.COMPATIBLE_REGIMES[strategy]:
         return False, f"regime {reg['regime']} incompatible"
-    if strategy in ("trend_following", "momentum") and reg["direction"] != ("long" if direction > 0 else "short"):
+    if strategy in ("trend_following", "momentum", "trend_pullback") and reg["direction"] != ("long" if direction > 0 else "short"):
         return False, "regime direction conflict"
     iset = ind.compute(window)
     if iset is None:
@@ -187,7 +187,9 @@ def compute_metrics(curve, trades, start, timeframe) -> dict:
         "annualized_return_pct": round(float(((eq[-1] / start) ** (1 / years) - 1) * 100), 4) if years >= 0.25 and eq[-1] > 0 else None,
         "trades": len(trades), "win_rate": round(float(len(wins) / len(trades) * 100), 2) if trades else 0.0,
         "max_drawdown_pct": round(mdd, 4),
-        "profit_factor": round(float(wins.sum() / -losses.sum()), 4) if len(losses) and losses.sum() < 0 else (None if not len(wins) else float("inf")),
+        # JSON cannot carry infinity: no losing trades -> profit_factor None + explicit flag
+        "profit_factor": round(float(wins.sum() / -losses.sum()), 4) if len(losses) and losses.sum() < 0 else None,
+        "profit_factor_infinite": bool(len(wins) and not (len(losses) and losses.sum() < 0)),
         "sharpe": round(float(rets.mean() / sd * math.sqrt(bars_per_year)), 4) if sd > 0 else 0.0,
         "sortino": round(float(rets.mean() / dsd * math.sqrt(bars_per_year)), 4) if dsd > 0 else 0.0,
         "avg_win": round(float(wins.mean()), 6) if len(wins) else 0.0,
@@ -242,7 +244,7 @@ def monte_carlo(trades: list[dict], risk_pct: float, runs: int = 1000, seed: int
 def _score(m: dict) -> float:
     if m["trades"] < 5:
         return -1e9
-    pf = m["profit_factor"] if m["profit_factor"] not in (None, float("inf")) else 3.0
+    pf = 3.0 if m.get("profit_factor_infinite") else (m["profit_factor"] or 0.0)
     return m["expectancy_r"] * math.sqrt(m["trades"]) + 0.1 * pf
 
 
@@ -299,7 +301,7 @@ def full_report(candles: list[Candle], cfg: BacktestConfig, data_source: str) ->
                                                     "slippage_pct": cfg.slippage_pct * mult}))["metrics"]
         sens[label] = {"total_return_pct": m["total_return_pct"], "expectancy_r": m["expectancy_r"]}
     c = VALIDATION_CRITERIA
-    pf = lambda m: m["profit_factor"] if m["profit_factor"] is not None else 0  # noqa: E731
+    pf = lambda m: float("inf") if m.get("profit_factor_infinite") else (m["profit_factor"] or 0)  # noqa: E731
     checks = {
         "in_sample_trades": main["metrics"]["trades"] >= c["min_trades"],
         "profit_factor": pf(main["metrics"]) >= c["min_profit_factor"],

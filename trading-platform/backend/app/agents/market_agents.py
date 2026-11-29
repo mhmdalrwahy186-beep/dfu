@@ -228,7 +228,7 @@ class MarketRegimeAgent(BaseAgent):
         if regime not in compat:
             reasons.append(f"strategy {ctx.proposal.strategy} incompatible with {regime} regime")
         # trend strategies must align with regime direction; range strategies report neutral-compatible
-        if ctx.proposal.strategy in ("trend_following", "momentum") and direction != ctx.proposal.direction:
+        if ctx.proposal.strategy in ("trend_following", "momentum", "trend_pullback") and direction != ctx.proposal.direction:
             reasons.append(f"regime direction {direction} conflicts with {ctx.proposal.direction}")
         if res1d.get("direction") not in (None, "neutral", ctx.proposal.direction) and res1d["regime"].startswith("strong"):
             reasons.append(f"daily regime {res1d['regime']} opposes trade")

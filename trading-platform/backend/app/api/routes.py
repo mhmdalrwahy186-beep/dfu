@@ -1111,3 +1111,119 @@ def add_unlock(body: UnlockIn, user: User = trader):
     items.append({"asset": body.asset, "date": d.isoformat(), "pct_supply": body.pct_supply, "source_url": body.source_url})
     state.set_state("token_unlocks", {"items": items[-200:]})
     return {"ok": True}
+
+
+# =============================================================================== calendar feed (admin)
+FOREXFACTORY_WEEKLY = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+
+
+class CalendarUrlIn(BaseModel):
+    url: str | None = Field(default=None, max_length=500)
+
+
+@api.put("/settings/calendar-url", tags=["settings"])
+async def set_calendar_url(body: CalendarUrlIn, user: User = admin):
+    from app.security.sanitize import safe_url
+
+    url = (body.url or "").strip() or None
+    if url and (not safe_url(url) or not url.startswith("https://")):
+        raise HTTPException(422, "calendar feed must be an https:// URL")
+    rt = get_runtime()
+    rt.calendar.url = url or rt.settings.economic_calendar_url
+    state.set_state("calendar_url", {"url": url})
+    state.audit("calendar.url", user.id, details={"url": url})
+    res = await rt.calendar.refresh(force=True) if rt.calendar.url else {"configured": rt.calendar.configured}
+    return {"url": rt.calendar.url, "refresh": res, "presets": {"forexfactory_weekly": FOREXFACTORY_WEEKLY}}
+
+
+@api.post("/calendar/refresh", tags=["intelligence"])
+async def calendar_refresh(user: User = trader):
+    return await get_runtime().calendar.refresh(force=True)
+
+
+# =============================================================================== validate all strategies (background job)
+_jobs: dict[str, dict] = {}
+_job_tasks: set = set()  # strong references so running jobs are not garbage-collected
+
+
+class ValidateAllIn(BaseModel):
+    symbol: str = Field(pattern=r"^[A-Z0-9]{3,20}$")
+    timeframe: str = "1h"
+    days: int = Field(1200, ge=30, le=1500)
+    starting_capital: float = Field(10000, ge=50, le=10_000_000)
+    fee_pct: float = Field(0.0, ge=0, le=1)
+    spread_pct: float = Field(0.02, ge=0, le=1)
+    slippage_pct: float = Field(0.02, ge=0, le=2)
+    risk_per_trade_pct: float = Field(0.5, ge=0.05, le=1.0)
+    min_reward_risk: float = Field(2.0, ge=1.5, le=5)
+    agent_filters: bool = True
+
+
+@api.post("/strategies/validate-all", tags=["backtesting"])
+async def validate_all(body: ValidateAllIn, user: User = trader):
+    import asyncio
+
+    from app.models import new_id
+    from app.services.backtest import full_report
+
+    if any(j["status"] == "running" for j in _jobs.values()):
+        raise HTTPException(409, "a validation run is already in progress")
+    cs, source = await _load_history(body.symbol, body.timeframe, body.days)
+    job_id = new_id()
+    keys = list(st.SPECS)
+    job = {"id": job_id, "status": "running", "total": len(keys), "done": 0, "current": None, "results": [],
+           "data_source": source, "bars": len(cs), "started_at": datetime.now(UTC).isoformat(), "error": None}
+    _jobs.clear()
+    _jobs[job_id] = job
+    state.audit("strategy.validate_all", user.id, body.symbol, body.model_dump())
+
+    async def run():
+        from app.db import SessionLocal
+
+        try:
+            for key in keys:
+                job["current"] = key
+                bt = BacktestIn(strategy=key, symbol=body.symbol, timeframe=body.timeframe, days=body.days,
+                                starting_capital=body.starting_capital, fee_pct=body.fee_pct, spread_pct=body.spread_pct,
+                                slippage_pct=body.slippage_pct, risk_per_trade_pct=body.risk_per_trade_pct,
+                                min_reward_risk=body.min_reward_risk, agent_filters=body.agent_filters)
+                try:
+                    report = await asyncio.to_thread(full_report, cs, _bt_config(bt), source)
+                except ValueError as exc:
+                    job["results"].append({"strategy": key, "status": "error", "error": str(exc)})
+                    job["done"] += 1
+                    continue
+                with SessionLocal() as db:
+                    _store_bt(db, user, bt, report, source)
+                res = learning.record_validation(key, {**st.SPECS[key].defaults}, report, user.id)
+                m, oos = report["metrics"], report["out_of_sample"]
+                job["results"].append({"strategy": key, "name": st.SPECS[key].name, "status": res["status"], "version": res["version"],
+                                       "checks": report["validation"]["checks"], "trades": m["trades"],
+                                       "total_return_pct": m["total_return_pct"], "profit_factor": m["profit_factor"],
+                                       "win_rate": m["win_rate"], "max_drawdown_pct": m["max_drawdown_pct"],
+                                       "expectancy_r": m["expectancy_r"], "oos_profit_factor": oos["profit_factor"],
+                                       "skipped": m.get("skipped_signals")})
+                job["done"] += 1
+            job["status"] = "done"
+        except Exception as exc:  # noqa: BLE001 - surface the failure to the UI
+            job["status"], job["error"] = "failed", f"{type(exc).__name__}: {exc}"[:500]
+        job["current"] = None
+        job["finished_at"] = datetime.now(UTC).isoformat()
+
+    task = asyncio.create_task(run())
+    _job_tasks.add(task)
+    task.add_done_callback(_job_tasks.discard)
+    return {"job_id": job_id, "total": len(keys), "bars": len(cs), "data_source": source}
+
+
+@api.get("/strategies/validate-all/{job_id}", tags=["backtesting"])
+def validate_all_status(job_id: str, user: User = viewer):
+    job = _jobs.get(job_id)
+    if not job:
+        raise HTTPException(404, "job not found (it may have been replaced by a newer run or the server restarted)")
+    return job
+
+
+@api.get("/strategies/validate-all", tags=["backtesting"])
+def validate_all_latest(user: User = viewer):
+    return next(iter(_jobs.values()), None)

@@ -34,7 +34,9 @@ class Runtime:
         self.market = MarketDataService(provider or build_provider(settings, self.mt5_store), settings.stale_data_seconds)
         self.news = NewsEngine(settings.news_rss_feeds)
         self.x = XEngine(settings.x_bearer_token, settings.x_api_base)
-        self.calendar = CalendarEngine(settings.economic_calendar_url)
+        from app.services.state import get_state
+
+        self.calendar = CalendarEngine(get_state("calendar_url", {}).get("url") or settings.economic_calendar_url)
         self.fear_greed = FearGreedSource(settings.fear_greed_url)
         self.whales = WhaleAlertSource(settings.whale_alert_api_key)
         self.macro = MacroSource(settings.fred_api_key)
