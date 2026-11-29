@@ -1,6 +1,6 @@
 "use client";
 import { Download, FlaskConical, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DrawdownChart, EquityChart } from "@/components/charts";
 import { Badge, Button, Card, DataModeBadge, Empty, ErrorNote, Field, Input, PageHeader, Pnl, Select, Stat, Table, Td } from "@/components/ui";
 import { api, downloadUrl, useApi } from "@/lib/api";
@@ -17,6 +17,12 @@ export default function Backtest() {
   const strategies = useApi<any[]>("/strategies");
   const [f, setF] = useState({ strategy: "trend_following", symbol: "BTCUSDT", timeframe: "1h", days: "180", starting_capital: "1000", fee_pct: "0.1",
     spread_pct: "0.02", slippage_pct: "0.05", latency_bars: "0", risk_per_trade_pct: "0.5", min_reward_risk: "2", agent_filters: "1" });
+  const settings = useApi<any>("/settings");
+  useEffect(() => {
+    // MT5/CFD brokers (e.g. Exness) charge spread, not a percentage commission
+    if (settings.data?.market_data_provider === "mt5")
+      setF((x) => ({ ...x, symbol: settings.data.watchlist?.[0] ?? x.symbol, fee_pct: "0", spread_pct: "0.02", slippage_pct: "0.02", starting_capital: "10000", days: "1200" }));
+  }, [settings.data]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [detail, setDetail] = useState<any>(null);
@@ -73,6 +79,13 @@ export default function Backtest() {
       {detail && (
         <Card title={`${detail.strategy} · ${detail.symbols.join(",")}`} actions={<><DataModeBadge mode={detail.data_source} />
           <a href={downloadUrl(`/backtests/${detail.id}/export.csv`)} className="inline-flex h-8 items-center gap-1 rounded-lg border border-line px-2.5 text-xs hover:bg-surface-2"><Download size={13} /> CSV</a></>}>
+          {m.skipped_signals && (m.skipped_signals.filters > 0 || m.skipped_signals.risk > 0) && (
+            <div className="mb-3 rounded-lg border border-[color:var(--warning)]/30 bg-[var(--warning-soft)] px-3 py-2 text-xs text-warn">
+              Signals not traded: {m.skipped_signals.filters} by agent filters (regime/technical/manipulation),{" "}
+              {m.skipped_signals.risk} by risk rules (usually reward:risk after fees, spread and slippage below the minimum).
+              {m.trades === 0 && " Zero trades: check that Fee/Spread/Slippage match your broker (e.g. Exness gold: no commission, fee 0)."}
+            </div>
+          )}
           <div className="mb-3 space-y-1">{detail.limitations.map((l: string) => <p key={l} className={`text-[11px] ${l.startsWith("DATA IS SIMULATED") ? "font-semibold text-warn" : "text-ink-3"}`}>• {l}</p>)}</div>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Stat label="Total return" value={fmtPct(m.total_return_pct)} tone={m.total_return_pct > 0 ? "good" : m.total_return_pct < 0 ? "bad" : undefined} />
