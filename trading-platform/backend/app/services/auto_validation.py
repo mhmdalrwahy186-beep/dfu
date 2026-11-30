@@ -62,6 +62,13 @@ def mark_run() -> None:
     state.set_state(KEY, {**settings(), "last_run_at": datetime.now(UTC).isoformat()})
 
 
+def retry_later(hours: float = 6) -> None:
+    """Make the next scheduled attempt happen in ``hours`` instead of a full interval."""
+    st = settings()
+    at = datetime.now(UTC) - timedelta(days=st["interval_days"]) + timedelta(hours=hours)
+    state.set_state(KEY, {**st, "last_run_at": at.isoformat()})
+
+
 def deactivate(strategy_key: str, by: str, reason: str) -> bool:
     with session_scope() as s:
         strat = s.scalar(select(Strategy).where(Strategy.key == strategy_key))

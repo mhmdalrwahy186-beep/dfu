@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import smtplib
+import time
 from datetime import UTC, datetime
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
@@ -24,6 +25,10 @@ CATEGORIES = ["opportunity", "trade_approved", "trade_rejected", "position_opene
               "stop_loss", "take_profit", "breaking_news", "suspicious_activity", "api_disconnect",
               "agent_failure", "risk_limit", "emergency", "daily_summary", "weekly_summary"]
 ALWAYS_SEND = {"emergency", "risk_limit"}
+# Signals-only mode: the phone receives trades only (signals and their TP/SL outcomes) plus safety alerts.
+SIGNALS_TELEGRAM = {"opportunity", "take_profit", "stop_loss", "emergency", "risk_limit", "api_disconnect"}
+# Minimum seconds between two external messages with the same category and title (anti-spam).
+THROTTLE_SECONDS = {"api_disconnect": 6 * 3600, "agent_failure": 3600, "trade_rejected": 1800}
 
 
 def _in_quiet_hours(prefs: dict, now: datetime) -> bool:
@@ -39,6 +44,7 @@ def _in_quiet_hours(prefs: dict, now: datetime) -> bool:
 class Notifier:
     def __init__(self, settings):
         self.s = settings
+        self._last_sent: dict[tuple, float] = {}
 
     def channels(self) -> dict[str, bool]:
         return {"in_app": True, "telegram": bool(self.s.telegram_bot_token and self.s.telegram_chat_id),
@@ -52,6 +58,15 @@ class Notifier:
         enabled = prefs.get("enabled", {}).get(category, True)
         statuses = {"in_app": "stored"}
         external = enabled and (category in ALWAYS_SEND or not _in_quiet_hours(prefs, datetime.now(UTC)))
+        if external and category in THROTTLE_SECONDS:
+            key = (category, title)
+            now_m = time.monotonic()
+            if now_m - self._last_sent.get(key, -1e12) < THROTTLE_SECONDS[category]:
+                external = False
+            else:
+                self._last_sent[key] = now_m
+        if get_state("execution", {}).get("venue") == "signals" and category not in SIGNALS_TELEGRAM:
+            telegram = False
         ch = self.channels()
         tasks = {}
         if external:

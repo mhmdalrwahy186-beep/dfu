@@ -8,8 +8,8 @@ development session.
 | Check | Result |
 |---|---|
 | Backend lint (`ruff check app tests`) | passing |
-| Backend tests on SQLite | **261 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
-| Backend tests on PostgreSQL 16 | **261 passed**, 7 skipped |
+| Backend tests on SQLite | **262 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
+| Backend tests on PostgreSQL 16 | **262 passed**, 7 skipped |
 | Alembic migrations (PostgreSQL) | `upgrade head`, `check` (no drift), `downgrade base` → `upgrade head` round-trip all passing |
 | `pip-audit` (runtime requirements) | no known vulnerabilities |
 | Frontend `tsc --noEmit` | passing |

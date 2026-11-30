@@ -104,3 +104,16 @@ def test_api_signals_venue_and_track_record(client):  # noqa: F811
     assert client.get("/api/shadow").status_code == 200
     v = login(client, "viewer@x.io")
     assert client.put("/api/execution/settings", json={"venue": "mt5", "mode": "manual"}, headers=v).status_code == 403
+
+
+async def test_signals_mode_phone_gets_trades_only(tg):  # noqa: F811
+    use_signals()
+    n = tg["rt"].notifier
+    await n.notify("daily_summary", "Daily performance summary (paper)", "x")
+    await n.notify("trade_rejected", "No trade: XAUUSD long", "x")
+    assert not sent(tg["calls"], "sendMessage")  # stored in-app only
+    await n.notify("api_disconnect", "Market data disconnected", "down", "warning")
+    await n.notify("api_disconnect", "Market data disconnected", "down", "warning")
+    assert len(sent(tg["calls"], "sendMessage")) == 1  # throttled: one alert, not one per minute
+    await n.notify("take_profit", "Signal XAUUSD BUY: win", "x")
+    assert len(sent(tg["calls"], "sendMessage")) == 2

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import html
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 import httpx
 from sqlalchemy import func, select
@@ -259,8 +259,12 @@ class TelegramBot:
 
         if job.get("status") != "done":
             await self._reply(chat_id, f"⛔ فشل الاختبار / validation failed: {_e(job.get('error'))}")
+            if auto_validation.applies(self.rt):
+                auto_validation.retry_later()
             return
         auto = auto_validation.applies(self.rt)
+        if auto:
+            auto_validation.mark_run()
         applied = auto_validation.apply_results(job, f"auto:{self._admin_id()}"[:32]) if auto else None
         lines = ["🧪 <b>نتيجة اختبار الاستراتيجيات</b> (بيانات تاريخية، ليست ضماناً للمستقبل)"]
         buttons = []
@@ -318,20 +322,19 @@ class TelegramBot:
         from app.api.routes import start_validate_all
         from app.services import auto_validation
 
+        scheduled = chat_id is None
         chat_id = chat_id or self.rt.settings.telegram_chat_id
-        auto_validation.mark_run()
         try:
             await start_validate_all(self.validation_body(), SimpleNamespace(id=self._admin_id()),
                                      on_done=lambda job: self._send_validation(chat_id, job))
         except Exception as exc:  # noqa: BLE001 - e.g. a manual run in progress (its result is applied too) or no data
             detail = str(getattr(exc, "detail", exc))
             if "already in progress" in detail:
-                await self._reply(chat_id, "⏳ يوجد اختبار جارٍ الآن، وسأطبّق نتيجته تلقائياً عند انتهائه.")
+                if not scheduled:
+                    await self._reply(chat_id, "⏳ يوجد اختبار جارٍ الآن، وسأطبّق نتيجته تلقائياً عند انتهائه.")
             else:
                 await self._reply(chat_id, f"⚠️ تعذّر الاختبار التلقائي، سأحاول بعد 6 ساعات: {_e(detail[:200])}")
-                st = auto_validation.settings()
-                retry = datetime.now(UTC) - timedelta(days=st["interval_days"]) + timedelta(hours=6)
-                state.set_state(auto_validation.KEY, {**st, "last_run_at": retry.isoformat()})
+                auto_validation.retry_later()
             return
         await self._reply(chat_id, "🤖 بدأ الاختبار التلقائي للاستراتيجيات. سأرسل لك النتيجة هنا.")
 
