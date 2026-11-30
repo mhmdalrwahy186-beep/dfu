@@ -173,6 +173,13 @@ class Monitor:
                                           f"Signal {r['symbol']} {side}: {r['status']} {rtxt}",
                                           f"Entry {r['entry']} -> exit {r['exit']} (hypothetical).", telegram_text=text)
 
+    async def auto_validate(self) -> None:
+        """Weekly automatic re-validation (only when the owner enabled /auto and Telegram is configured)."""
+        from app.services import auto_validation
+
+        if self.rt.telegram.configured and auto_validation.due():
+            await self.rt.telegram.run_auto_validation()
+
     async def hourly_maintenance(self) -> None:
         now = datetime.now(UTC)
         last = state.get_state("maintenance", {}).get("daily_at")

@@ -105,6 +105,7 @@ class Runtime:
                 asyncio.create_task(self._loop("shadow", 600, self.monitor.resolve_shadow, delay=60)),
                 asyncio.create_task(self._loop("equity", 300, self.monitor.snapshot_equity, delay=30)),
                 asyncio.create_task(self._loop("daily", 3600, self.monitor.hourly_maintenance, delay=120)),
+                asyncio.create_task(self._loop("autovalidate", 3600, self.monitor.auto_validate, delay=300)),
             ]
             if self.telegram.configured:
                 self.tasks.append(asyncio.create_task(self._loop("telegram", 1, self.telegram.poll_once, delay=5)))

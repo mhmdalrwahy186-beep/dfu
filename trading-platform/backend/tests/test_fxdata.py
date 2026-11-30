@@ -301,3 +301,71 @@ def test_broker_suffix_symbols_map_to_plain_pair():
     assert TwelveDataProvider.td_symbol("XAUUSDM") == "XAU/USD"
     assert TwelveDataProvider.td_symbol("EURUSD.pro") == "EUR/USD"
     assert OandaProvider.instrument("XAUUSDc") == "XAU_USD"
+
+
+async def test_auto_mode_activates_passing_and_deactivates_failing(bot, monkeypatch):
+    import asyncio
+
+    from app.api import routes
+    from app.services import auto_validation, learning
+
+    state.set_state("execution", {"venue": "internal_paper", "mode": "manual"})
+    monkeypatch.setattr(routes, "_load_history", lambda *a: _hist())
+    passing = {"trend_following"}
+    finished = asyncio.Event()
+
+    def fake_report(cs, cfg_, source):
+        ok = cfg_.strategy in passing
+        return {"validation": {"passed": ok, "checks": [{"name": "x", "passed": ok}], "data_source": source},
+                "metrics": {"trades": 40, "total_return_pct": 12.0, "profit_factor": 1.6, "win_rate": 45, "max_drawdown_pct": 4.0,
+                            "expectancy_r": 0.3},
+                "out_of_sample": {"profit_factor": 1.4}, "in_sample": {}, "walk_forward": {}, "monte_carlo": {}, "baselines": {},
+                "sensitivity": {}, "equity_curve": [], "trades": [], "limitations": []}
+
+    monkeypatch.setattr("app.services.backtest.full_report", fake_report)
+    real_send = bot["rt"].telegram._send_validation
+
+    async def send(chat_id, job):
+        await real_send(chat_id, job)
+        finished.set()
+
+    monkeypatch.setattr(bot["rt"].telegram, "_send_validation", send)
+    await say(bot, "/auto")
+    assert sent(bot["calls"], "sendMessage")[-1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == "u:yes"
+    assert not auto_validation.settings()["enabled"]  # nothing changes before the owner's explicit approval
+    await press(bot, "u:yes")
+    await asyncio.wait_for(finished.wait(), 10)
+    assert auto_validation.settings()["enabled"] and state.get_state("execution")["venue"] == "signals"
+    assert learning.strategy_status()["trend_following"]["status"] == "validated"
+    assert learning.strategy_status()["momentum"]["status"] != "validated"
+    assert "فُعّلت تلقائياً" in sent(bot["calls"], "sendMessage")[-1]["text"]
+    assert "reply_markup" not in sent(bot["calls"], "sendMessage")[-1]
+    assert not auto_validation.due()
+
+    # next week: trend_following fails re-validation -> deactivated automatically
+    passing.clear()
+    finished.clear()
+    await bot["rt"].telegram.run_auto_validation()
+    await asyncio.wait_for(finished.wait(), 10)
+    assert learning.strategy_status()["trend_following"]["status"] != "validated"
+    assert "أُوقفت" in sent(bot["calls"], "sendMessage")[-1]["text"]
+
+    await say(bot, "/auto off", 9)
+    assert not auto_validation.settings()["enabled"]
+
+
+def test_auto_due_and_venue_guard(rt):  # noqa: F811
+    from datetime import UTC, datetime, timedelta
+
+    from app.services import auto_validation
+
+    assert not auto_validation.due()
+    auto_validation.enable("t")
+    assert auto_validation.due()
+    auto_validation.mark_run()
+    assert not auto_validation.due()
+    assert auto_validation.due(datetime.now(UTC) + timedelta(days=8))
+    state.set_state("execution", {"venue": "mt5", "mode": "manual"})
+    assert not auto_validation.applies(rt)  # never auto-activates when trades could be executed
+    state.set_state("execution", {"venue": "signals", "mode": "manual"})
+    assert auto_validation.applies(rt)

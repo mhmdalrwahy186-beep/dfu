@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import html
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from sqlalchemy import func, select
@@ -29,6 +29,7 @@ HELP = ("🟡 <b>VX Trading</b>\n"
         "/status — الحالة / status\n"
         "/validate — اختبار كل الاستراتيجيات وتفعيل الناجحة / validate strategies\n"
         "/strategies — الاستراتيجيات المفعّلة / active strategies\n"
+        "/auto — وضع تلقائي: اختبار أسبوعي وتفعيل الناجحة / auto mode\n"
         "/signals — وضع «إشارات فقط» / signals-only mode\n"
         "/stop — إيقاف طارئ / emergency stop\n"
         "/resume — استئناف (وضع الإشارات فقط) / resume\n"
@@ -146,7 +147,7 @@ class TelegramBot:
             return
         action, _, pid = str(cq.get("data", "")).partition(":")
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
-        if action in ("a", "r"):
+        if action in ("a", "r", "u"):
             await self._admin_callback(cq, action, pid, chat_id, msg)
             return
         try:
@@ -204,6 +205,8 @@ class TelegramBot:
             await self._reply(chat_id, self.strategies_text())
         elif text == "/validate":
             await self._validate(chat_id, args)
+        elif text == "/auto":
+            await self._auto(chat_id, args)
 
     # ------------------------------------------------------------------ headless administration
     def _admin_id(self) -> str:
@@ -224,14 +227,20 @@ class TelegramBot:
                                         "استئناف إرسال الإشارات؟ / Resume signals?",
                                         "reply_markup": {"inline_keyboard": [[{"text": "▶️ نعم، استأنف / Resume", "callback_data": "r:yes"}]]}})
 
-    async def _validate(self, chat_id, args: list[str]) -> None:
-        from app.api.routes import ValidateAllIn, start_validate_all
+    def validation_body(self, symbol: str | None = None):
+        from app.api.routes import ValidateAllIn
 
-        symbol = (args[0] if args else (self.rt.settings.watchlist or ["XAUUSD"])[0]).upper()
+        symbol = (symbol or (self.rt.settings.watchlist or ["XAUUSD"])[0]).upper()
         spread = self.rt.settings.assumed_spread_pct if self.rt.settings.market_data_provider == "twelvedata" else 0.02
+        return ValidateAllIn(symbol=symbol, timeframe="1h", days=1200, fee_pct=0.0, spread_pct=spread, slippage_pct=0.02,
+                             starting_capital=max(50.0, min(10_000_000.0, self.rt.settings.paper_starting_balance)))
+
+    async def _validate(self, chat_id, args: list[str]) -> None:
+        from app.api.routes import start_validate_all
+
         try:
-            body = ValidateAllIn(symbol=symbol, timeframe="1h", days=1200, fee_pct=0.0, spread_pct=spread, slippage_pct=0.02,
-                                 starting_capital=max(50.0, min(10_000_000.0, self.rt.settings.paper_starting_balance)))
+            body = self.validation_body(args[0] if args else None)
+            symbol = body.symbol
             await self._reply(chat_id, f"⏳ جاري تحميل تاريخ {_e(symbol)} واختبار كل الاستراتيجيات... قد يأخذ عدة دقائق.")
 
             from types import SimpleNamespace
@@ -246,9 +255,13 @@ class TelegramBot:
         await self._reply(chat_id, f"🧪 بدأ الاختبار على {res['bars']} شمعة ساعة ({_e(res['data_source'])}). سأرسل لك النتيجة هنا.")
 
     async def _send_validation(self, chat_id, job: dict) -> None:
+        from app.services import auto_validation
+
         if job.get("status") != "done":
             await self._reply(chat_id, f"⛔ فشل الاختبار / validation failed: {_e(job.get('error'))}")
             return
+        auto = auto_validation.applies(self.rt)
+        applied = auto_validation.apply_results(job, f"auto:{self._admin_id()}"[:32]) if auto else None
         lines = ["🧪 <b>نتيجة اختبار الاستراتيجيات</b> (بيانات تاريخية، ليست ضماناً للمستقبل)"]
         buttons = []
         for r in job["results"]:
@@ -259,9 +272,17 @@ class TelegramBot:
             pf = "∞" if r.get("profit_factor") is None and r.get("trades") else (f"{r['profit_factor']:.2f}" if r.get("profit_factor") is not None else "—")
             lines.append(f"{'✅' if ok else '❌'} <b>{_e(r['name'])}</b>: {r['trades']} صفقة · PF {pf} · "
                          f"{r['total_return_pct']:+.1f}% · DD {r['max_drawdown_pct']:.1f}%")
-            if ok:
+            if ok and not auto:
                 buttons.append([{"text": f"✅ تفعيل {r['name']} v{r['version']}"[:60], "callback_data": f"a:{r['strategy']}:{r['version']}"}])
-        if buttons:
+        if applied is not None:
+            on = [r["name"] for r in applied["activated"]]
+            off = [r["name"] for r in applied["deactivated"]]
+            lines.append("\n🤖 <b>الوضع التلقائي</b>:")
+            lines.append("✅ فُعّلت تلقائياً: " + _e("، ".join(on)) if on else "لم تنجح أي استراتيجية، فلا إشارات حتى الاختبار القادم.")
+            if off:
+                lines.append("⏸ أُوقفت (فشلت في الاختبار الجديد): " + _e("، ".join(off)))
+            lines.append("الإشارات تصلك هنا تلقائياً. الاختبار القادم بعد 7 أيام.")
+        elif buttons:
             lines.append("\nاضغط زر التفعيل للاستراتيجية التي توافق عليها. لن تُرسل إشارات إلا من استراتيجية مفعّلة.")
         else:
             lines.append("\nلم تنجح أي استراتيجية في كل المعايير، لذلك لن تُرسل إشارات. هذا تصرف حماية مقصود.")
@@ -270,10 +291,73 @@ class TelegramBot:
             body["reply_markup"] = {"inline_keyboard": buttons}
         await self.call("sendMessage", body)
 
+    async def _auto(self, chat_id, args: list[str]) -> None:
+        from app.services import auto_validation
+
+        if args and args[0].lower() in ("off", "stop", "ايقاف", "إيقاف"):
+            auto_validation.disable(f"telegram:{chat_id}"[:32])
+            await self._reply(chat_id, "⏸ أُوقف الوضع التلقائي. الاستراتيجيات المفعّلة تبقى كما هي، والتفعيل يدوي من /validate.")
+            return
+        st = auto_validation.settings()
+        if st["enabled"]:
+            await self._reply(chat_id, f"🤖 الوضع التلقائي يعمل. آخر اختبار: {_e(st['last_run_at'] or 'قريباً')}.\nللإيقاف: /auto off")
+            return
+        await self.call("sendMessage", {"chat_id": chat_id, "parse_mode": "HTML", "text": (
+            "🤖 <b>الوضع التلقائي</b>\n"
+            "• يختبر كل الاستراتيجيات الآن ثم كل 7 أيام تلقائياً.\n"
+            "• يفعّل تلقائياً كل استراتيجية <b>تنجح في كل معايير الاختبار</b> (المعايير لا تُخفَّف أبداً).\n"
+            "• يوقف أي استراتيجية تفشل في الاختبار الجديد.\n"
+            "• يعمل فقط في وضع «إشارات فقط»: لا تُنفّذ أي صفقة، تصلك الإشارات هنا.\n"
+            "• للإيقاف في أي وقت: /auto off\n\nهل توافق؟"),
+            "reply_markup": {"inline_keyboard": [[{"text": "✅ موافق، فعّل الوضع التلقائي", "callback_data": "u:yes"}]]}})
+
+    async def run_auto_validation(self, chat_id=None) -> None:
+        """Scheduled run (and the first run after /auto). Results are applied in _send_validation."""
+        from types import SimpleNamespace
+
+        from app.api.routes import start_validate_all
+        from app.services import auto_validation
+
+        chat_id = chat_id or self.rt.settings.telegram_chat_id
+        auto_validation.mark_run()
+        try:
+            await start_validate_all(self.validation_body(), SimpleNamespace(id=self._admin_id()),
+                                     on_done=lambda job: self._send_validation(chat_id, job))
+        except Exception as exc:  # noqa: BLE001 - e.g. a manual run in progress (its result is applied too) or no data
+            detail = str(getattr(exc, "detail", exc))
+            if "already in progress" in detail:
+                await self._reply(chat_id, "⏳ يوجد اختبار جارٍ الآن، وسأطبّق نتيجته تلقائياً عند انتهائه.")
+            else:
+                await self._reply(chat_id, f"⚠️ تعذّر الاختبار التلقائي، سأحاول بعد 6 ساعات: {_e(detail[:200])}")
+                st = auto_validation.settings()
+                retry = datetime.now(UTC) - timedelta(days=st["interval_days"]) + timedelta(hours=6)
+                state.set_state(auto_validation.KEY, {**st, "last_run_at": retry.isoformat()})
+            return
+        await self._reply(chat_id, "🤖 بدأ الاختبار التلقائي للاستراتيجيات. سأرسل لك النتيجة هنا.")
+
     async def _admin_callback(self, cq: dict, action: str, data: str, chat_id, msg: dict) -> None:
         from app.services import learning
 
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        if action == "u":
+            from app.services import auto_validation
+
+            if self.rt.router.venue != "signals":
+                from app.execution.router import set_execution_settings
+
+                set_execution_settings("signals", "manual", self.rt.settings, self._admin_id())
+            auto_validation.enable(who)
+            text = "🤖 تم تفعيل الوضع التلقائي."
+            await self.call("answerCallbackQuery", {"callback_query_id": cq["id"], "text": text})
+            if msg.get("message_id"):
+                try:
+                    await self.call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg["message_id"],
+                                                              "reply_markup": {"inline_keyboard": []}})
+                except Exception:  # noqa: BLE001
+                    pass
+            await self._reply(chat_id, text)
+            await self.run_auto_validation(chat_id)
+            return
         if action == "a":
             key, _, ver = data.partition(":")
             try:
