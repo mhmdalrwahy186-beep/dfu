@@ -117,3 +117,17 @@ async def test_signals_mode_phone_gets_trades_only(tg):  # noqa: F811
     assert len(sent(tg["calls"], "sendMessage")) == 1  # throttled: one alert, not one per minute
     await n.notify("take_profit", "Signal XAUUSD BUY: win", "x")
     assert len(sent(tg["calls"], "sendMessage")) == 2
+
+
+async def test_why_command_explains_no_trade(tg):  # noqa: F811
+    use_signals()
+    rt_ = tg["rt"]
+    text = rt_.telegram.why_text()
+    assert "لا توجد استراتيجية مفعّلة" in text and "لم يكتمل أي فحص" in text
+    rt_.orchestrator.last_scan = {"at": "2026-11-30T10:00:00+00:00", "results": {"XAUUSD": {"data_mode": "LIVE", "candidates": 0}}}
+    assert "لم يحقق شروط الاستراتيجية" in rt_.telegram.why_text()
+    rt_.orchestrator.last_scan = {"at": "2026-11-30T10:00:00+00:00", "skipped": "market closed"}
+    assert "السوق مغلق" in rt_.telegram.why_text()
+    prop, ctx = await build(rt_)
+    await rt_.orchestrator.evaluate(prop, ctx)
+    assert "أُرسلت" in rt_.telegram.why_text()

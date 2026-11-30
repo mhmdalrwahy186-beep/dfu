@@ -30,6 +30,7 @@ HELP = ("🟡 <b>VX Trading</b>\n"
         "/validate — اختبار كل الاستراتيجيات وتفعيل الناجحة / validate strategies\n"
         "/strategies — الاستراتيجيات المفعّلة / active strategies\n"
         "/auto — وضع تلقائي: اختبار أسبوعي وتفعيل الناجحة / auto mode\n"
+        "/why — ليش ما وصلت صفقة؟ آخر تحليل وسببه / why no trade\n"
         "/signals — وضع «إشارات فقط» / signals-only mode\n"
         "/stop — إيقاف طارئ / emergency stop\n"
         "/resume — استئناف (وضع الإشارات فقط) / resume\n"
@@ -207,6 +208,8 @@ class TelegramBot:
             await self._validate(chat_id, args)
         elif text == "/auto":
             await self._auto(chat_id, args)
+        elif text in ("/why", "/ليش"):
+            await self._reply(chat_id, self.why_text())
 
     # ------------------------------------------------------------------ headless administration
     def _admin_id(self) -> str:
@@ -392,6 +395,70 @@ class TelegramBot:
             except Exception:  # noqa: BLE001
                 pass
         await self._reply(chat_id, text)
+
+    def why_text(self) -> str:
+        """Plain-language explanation of the latest scan: why a trade was (not) sent."""
+        from app.models import ConsensusResult, TradingSignal
+        from app.services import learning
+
+        rt = self.rt
+        lines = ["🔎 <b>ليش ما وصلت صفقة؟</b>"]
+        if state.kill_switch().get("active"):
+            lines.append("🛑 الإيقاف الطارئ مفعّل. أرسل /resume للاستئناف.")
+        active = [k for k, v in learning.strategy_status().items() if v["status"] == "validated"]
+        if not active:
+            lines.append("⚠️ لا توجد استراتيجية مفعّلة، فلن تُرسل إشارات. أرسل /auto أو /validate.")
+        else:
+            lines.append(f"الاستراتيجية المفعّلة: {_e('، '.join(active))}")
+        scan = getattr(rt.orchestrator, "last_scan", None) or {}
+        if not scan:
+            lines.append("لم يكتمل أي فحص بعد (الفحص كل 5 دقائق).")
+        else:
+            try:
+                mins = int((datetime.now(UTC) - datetime.fromisoformat(scan["at"])).total_seconds() // 60)
+                lines.append(f"آخر فحص: قبل {mins} دقيقة")
+            except (KeyError, ValueError):
+                pass
+            if scan.get("skipped") == "market closed":
+                lines.append("🌙 السوق مغلق الآن (عطلة أو استراحة يومية). لا إشارات حتى يفتح.")
+            elif scan.get("skipped"):
+                lines.append(f"تم التخطي: {_e(scan['skipped'])}")
+            for sym, r in (scan.get("results") or {}).items():
+                if r.get("error"):
+                    lines.append(f"• {_e(sym)}: ⚠️ خطأ: {_e(str(r['error'])[:150])}")
+                elif r.get("blocked"):
+                    lines.append(f"• {_e(sym)}: ⚠️ مشكلة في بيانات السعر، لا تحليل: {_e('; '.join(r['blocked'])[:200])}")
+                elif r.get("candidates") == 0:
+                    lines.append(f"• {_e(sym)}: ⏳ السوق لم يحقق شروط الاستراتيجية بعد (لا توجد فرصة دخول الآن). "
+                                 "هذا الوضع الطبيعي معظم الوقت.")
+                elif r.get("skipped"):
+                    lines.append(f"• {_e(sym)}: الفرصة الحالية فُحصت مسبقاً، بانتظار فرصة جديدة.")
+                elif r.get("pre_vote_risk_block"):
+                    lines.append(f"• {_e(sym)}: 🛡 إدارة المخاطر رفضت الفرصة: {_e('; '.join(r['pre_vote_risk_block'])[:200])}")
+                elif r.get("decision") == "TRADE":
+                    lines.append(f"• {_e(sym)}: ✅ وافق الجميع وأُرسلت الإشارة.")
+                elif r.get("decision"):
+                    lines.append(f"• {_e(sym)}: ❌ فرصة رُفضت من الوكلاء (التفاصيل بالأسفل).")
+        with session_scope() as s:
+            since = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+            n_sig = s.scalar(select(func.count()).select_from(TradingSignal).where(TradingSignal.created_at >= since)) or 0
+            last = s.scalar(select(ConsensusResult).order_by(ConsensusResult.created_at.desc()))
+            if last:
+                p = s.get(TradeProposal, last.proposal_id)
+                when = last.created_at if last.created_at.tzinfo else last.created_at.replace(tzinfo=UTC)
+                hrs = (datetime.now(UTC) - when).total_seconds() / 3600
+                lines.append(f"\nآخر فرصة وصلت للتصويت: {_e(p.symbol if p else '')} "
+                             f"{'شراء' if p and p.direction == 'long' else 'بيع'} قبل {hrs:.1f} ساعة — "
+                             f"{'✅ أُرسلت' if last.final_decision == 'TRADE' else '❌ رُفضت'} "
+                             f"({last.approved_count}/{last.required_count} موافقة)")
+                if last.final_decision != "TRADE":
+                    for reason in (last.reasons or [])[:4]:
+                        lines.append(f"  - {_e(str(reason)[:160])}")
+            else:
+                lines.append("\nلم تصل أي فرصة للتصويت بعد.")
+        lines.append(f"فرص الدخول التي ظهرت اليوم: {n_sig}")
+        lines.append("<i>النظام لا يرسل إلا إذا تحققت شروط الاستراتيجية ووافق كل الوكلاء — قلة الصفقات مقصودة لحماية حسابك.</i>")
+        return "\n".join(lines)
 
     def strategies_text(self) -> str:
         from app.services import learning
