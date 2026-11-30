@@ -148,3 +148,26 @@ async def test_command_menu_registered(tg):  # noqa: F811
     await tg["rt"].telegram.poll_once()
     menu = sent(tg["calls"], "setMyCommands")
     assert menu and any(c["command"] == "why" for c in menu[0]["commands"])
+
+
+async def test_server_defaults_applied_once_without_commands(rt, monkeypatch):  # noqa: F811
+    from app.services import auto_validation
+
+    monkeypatch.setattr(rt.settings, "telegram_bot_token", "1:x")
+    monkeypatch.setattr(rt.settings, "market_data_provider", "twelvedata")
+    monkeypatch.setattr(rt.settings, "broker_symbols", ["XAUUSD:XAUUSDm"])
+    monkeypatch.setattr(rt.settings, "watchlist", ["XAUUSD"])
+    monkeypatch.setattr(rt.settings, "signals_auto_validate", True)
+    monkeypatch.setattr(rt.settings, "signals_allow_sell", True)
+    state.set_state("execution", {"venue": "internal_paper", "mode": "auto"})
+    applied = await signal_assist.apply_server_defaults(rt)
+    assert set(applied) == {"venue", "broker:XAUUSD", "auto", "sell"}
+    assert rt.router.venue == "signals" and signal_assist.broker_symbol("XAUUSD") == "XAUUSDm"
+    assert auto_validation.settings()["enabled"] and auto_validation.due()
+    assert state.risk_config().allow_short and state.get_state("shorts_validation", {}).get("pending")
+    # the owner later turns sells off from Telegram: a restart does not turn them back on
+    state.update_risk_config({"allow_short": False}, "owner")
+    assert await signal_assist.apply_server_defaults(rt) == []
+    assert not state.risk_config().allow_short
+    text = signal_assist.setup_summary(rt)
+    assert "XAUUSDm" in text and "لا تحتاج تسوي أي شيء" in text

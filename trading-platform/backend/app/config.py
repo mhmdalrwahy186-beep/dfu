@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     signal_contract_size_metals: float = 100.0
     signal_contract_size_forex: float = 100000.0
     signal_lot_step: float = 0.01
+    # Zero-touch signals server (set by deploy/vps-install.sh after the owner's answers):
+    # broker names shown in signals, e.g. "XAUUSD:XAUUSDm"; automatic weekly validation; sell signals.
+    broker_symbols: Annotated[list[str], NoDecode] = []
+    signals_auto_validate: bool = False
+    signals_allow_sell: bool = False
     binance_rest_url: str = "https://api.binance.com"
     binance_futures_url: str = "https://fapi.binance.com"
     binance_ws_url: str = "wss://stream.binance.com:9443"
@@ -110,7 +115,7 @@ class Settings(BaseSettings):
     # --- Background worker -----------------------------------------------------------
     run_background_worker: bool = True
 
-    @field_validator("watchlist", "cors_origins", "news_rss_feeds", mode="before")
+    @field_validator("watchlist", "cors_origins", "news_rss_feeds", "broker_symbols", mode="before")
     @classmethod
     def _split_csv(cls, v):  # allow comma separated env vars
         if isinstance(v, str):

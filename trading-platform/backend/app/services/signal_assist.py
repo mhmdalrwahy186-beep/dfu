@@ -54,6 +54,72 @@ def broker_symbol(symbol: str) -> str:
     return prefs()["broker_symbols"].get(symbol.upper(), symbol.upper())
 
 
+async def apply_server_defaults(rt) -> list[str]:
+    """Apply the owner's installer answers (.env) once, so the signals server needs no Telegram commands.
+
+    * BROKER_SYMBOLS=XAUUSD:XAUUSDm -> broker names in messages
+    * SIGNALS_AUTO_VALIDATE=true    -> automatic weekly validation (owner consent given in the installer)
+    * SIGNALS_ALLOW_SELL=true       -> sell signals, only after a validation run that includes them
+    Each item is applied once (recorded), so a later change made from Telegram is not overwritten.
+    """
+    from app.execution.router import set_execution_settings
+    from app.services import auto_validation
+
+    s = rt.settings
+    done = state.get_state("server_defaults", {})
+    applied = []
+    if s.telegram_bot_token and rt.router.venue != "signals" and s.market_data_provider in ("twelvedata", "oanda") \
+            and not done.get("venue"):
+        set_execution_settings("signals", "manual", s, "installer")
+        applied.append("venue")
+    for pair in s.broker_symbols:
+        sym, _, name = pair.partition(":")
+        key = f"broker:{sym.upper()}"
+        if name and not done.get(key):
+            set_broker_symbol(sym, name, "installer")
+            applied.append(key)
+    if s.signals_auto_validate and not done.get("auto"):
+        if not auto_validation.settings()["enabled"]:
+            auto_validation.enable("installer")
+        applied.append("auto")
+    if s.signals_allow_sell and not done.get("sell"):
+        if not state.risk_config().allow_short:
+            state.update_risk_config({"allow_short": True}, "installer")
+            state.set_state("shorts_validation", {"pending": True})
+            st = auto_validation.settings()
+            state.set_state(auto_validation.KEY, {**st, "last_run_at": None})  # re-validate both directions soon
+        applied.append("sell")
+    if applied:
+        state.set_state("server_defaults", {**done, **{k: datetime.now(UTC).isoformat() for k in applied}})
+        state.audit("signals.server_defaults", "installer", details={"applied": applied})
+    return applied
+
+
+def setup_summary(rt) -> str:
+    """One message telling the owner what the server is doing - nothing for them to configure."""
+    from app.services import auto_validation, learning
+
+    s = rt.settings
+    sym = (s.watchlist or ["XAUUSD"])[0]
+    active = [k for k, v in learning.strategy_status().items() if v["status"] == "validated"]
+    pending_sell = state.get_state("shorts_validation", {}).get("pending")
+    auto = auto_validation.settings()
+    bal = prefs()["balance"] or s.paper_starting_balance
+    lines = [
+        "✅ <b>VX Trading جاهز ويعمل 24 ساعة</b>",
+        f"• الرمز: {broker_symbol(sym)} · الرصيد لحساب اللوت: ${bal:,.0f} · مخاطرة 0.5% لكل صفقة",
+        f"• الوضع: {'🔔 إشارات فقط (لا يُنفَّذ أي شيء)' if rt.router.venue == 'signals' else rt.router.venue}",
+        f"• الاختبار التلقائي: {'🤖 يعمل (أسبوعياً)' if auto['enabled'] else 'متوقف'}",
+        "• الاتجاه: " + ("شراء وبيع" + (" (البيع يبدأ بعد انتهاء الاختبار)" if pending_sell else "")
+                         if state.risk_config().allow_short else "شراء فقط"),
+        "• الاستراتيجيات المفعّلة: " + (", ".join(active) if active else "بانتظار نتيجة الاختبار"),
+        "",
+        "لا تحتاج تسوي أي شيء. ستصلك الإشارات مع الرسم، ومتابعة كل صفقة، ونتيجتها.",
+        "الأوامر موجودة في القائمة ( / ) إذا احتجتها.",
+    ]
+    return "\n".join(lines)
+
+
 # ------------------------------------------------------------------ chart
 def render_chart(candles, info: dict, title: str) -> bytes | None:
     """PNG candlestick chart (last ~80 bars) with entry / SL / TP. Returns None if rendering is unavailable."""

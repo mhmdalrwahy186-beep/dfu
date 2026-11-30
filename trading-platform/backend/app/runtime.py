@@ -90,6 +90,12 @@ class Runtime:
 
     # ------------------------------------------------------------------ worker
     async def start(self) -> None:
+        try:
+            from app.services import signal_assist
+
+            await signal_assist.apply_server_defaults(self)
+        except Exception:
+            log.exception("could not apply server defaults")
         if self.settings.market_data_provider == "binance":
             from app.market.binance import BinanceStream
 
@@ -110,6 +116,18 @@ class Runtime:
             ]
             if self.telegram.configured:
                 self.tasks.append(asyncio.create_task(self._loop("telegram", 1, self.telegram.poll_once, delay=5)))
+                if self.router.venue == "signals":
+                    self.tasks.append(asyncio.create_task(self._ready_message()))
+
+    async def _ready_message(self) -> None:
+        """After (re)start, tell the owner on Telegram what the server is doing."""
+        await asyncio.sleep(20)
+        try:
+            from app.services import signal_assist
+
+            await self.notifier._telegram(signal_assist.setup_summary(self), None, html=True)
+        except Exception:
+            log.exception("ready message failed")
 
     async def stop(self) -> None:
         for t in self.tasks:

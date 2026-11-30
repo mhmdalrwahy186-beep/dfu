@@ -74,7 +74,9 @@ if [ ! -f .env ]; then
   fi
   BAL="$(ask 'Account balance in USD, used to size lots (رصيد حسابك بالدولار) [10000]: ')"; BAL="${BAL:-10000}"
   [[ "$BAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "balance must be a number"
-  SYM="$(ask 'Symbol [XAUUSD]: ')"; SYM="$(echo "${SYM:-XAUUSD}" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z')"
+  BSYM="$(ask 'Symbol name in your MT5, e.g. XAUUSDm (اسم الرمز في MT5) [XAUUSD]: ')"
+  BSYM="$(echo "${BSYM:-XAUUSD}" | tr -cd 'A-Za-z0-9._#-')"
+  SYM="$(echo "$BSYM" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z')"
   # broker suffixes (XAUUSDm, XAUUSD.pro) are not data-API symbols: keep the plain pair
   [[ "$SYM" =~ ^(XAU|XAG|EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY)[A-Z]{3}.+$ ]] && SYM="${SYM:0:6}"
   echo
@@ -111,6 +113,7 @@ ECONOMIC_CALENDAR_URL=${CAL_URL}
 
 TELEGRAM_BOT_TOKEN=${TG_TOKEN}
 TELEGRAM_CHAT_ID=${TG_CHAT}
+BROKER_SYMBOLS=${SYM}:${BSYM}
 EOF
   chmod 600 .env
   ok "settings saved in $APP/.env (private)"
@@ -118,6 +121,23 @@ EOF
 else
   say "3/6 Settings: keeping existing .env"
   FIRST=0
+fi
+
+if ! grep -q '^SIGNALS_AUTO_VALIDATE=' .env; then
+  say "Automation (Enter = yes / اضغط Enter للموافقة)"
+  echo "Automatic mode: re-test all strategies now and every 7 days, turn ON the ones that pass ALL checks,"
+  echo "turn OFF the ones that fail. Signals only - nothing is ever executed."
+  A="$(ask 'Enable automatic mode? / تفعيل الوضع التلقائي؟ [Y/n]: ')"
+  echo "Sell signals: also signal SELL when gold trends down (only after a validation that includes them)."
+  B="$(ask 'Enable sell signals? / تفعيل إشارات البيع؟ [Y/n]: ')"
+  { echo "SIGNALS_AUTO_VALIDATE=$([[ "${A:-Y}" =~ ^[Nn] ]] && echo false || echo true)"
+    echo "SIGNALS_ALLOW_SELL=$([[ "${B:-Y}" =~ ^[Nn] ]] && echo false || echo true)"; } >> .env
+fi
+if ! grep -q '^BROKER_SYMBOLS=' .env; then
+  W="$(grep '^WATCHLIST=' .env | cut -d= -f2 | cut -d, -f1)"; W="${W:-XAUUSD}"
+  BS="$(ask "Symbol name in your MT5 for $W, e.g. XAUUSDm [$W]: ")"
+  BS="$(echo "${BS:-$W}" | tr -cd 'A-Za-z0-9._#-')"
+  echo "BROKER_SYMBOLS=$W:$BS" >> .env
 fi
 
 PROFILE=""
@@ -136,14 +156,13 @@ for i in $(seq 1 90); do
   sleep 4
 done
 
-say "6/6 Signals-only mode + Telegram test"
+say "6/6 Signals-only mode"
 $COMPOSE exec -T backend python -m app.cli set-execution --venue signals --mode manual </dev/null
-$COMPOSE exec -T backend python -m app.cli telegram-test </dev/null || echo "Telegram test failed: check the token and chat id in $APP/.env"
 
 echo
 ok "VX Trading is running 24/7 on this server (يعمل الآن على السيرفر)."
-echo "   • Open Telegram and send your bot:  /status   then   /validate"
-echo "   • Nothing is executed: you receive signals and place trades yourself."
+echo "   • In about 20 seconds Telegram shows: VX Trading جاهز ويعمل 24 ساعة"
+echo "   • Nothing else to do: signals arrive automatically; nothing is executed."
 [ "$FIRST" = "1" ] && grep -qE '^DOMAIN=.+' .env && echo "   • Dashboard: https://$(grep '^DOMAIN=' .env | cut -d= -f2)  login admin@vx.local / $ADMIN_PW  (change it after login)"
 echo "   • Update later: run the same install command again."
 echo "   • Logs:  cd $APP && $COMPOSE logs -f backend"
