@@ -74,7 +74,9 @@ if [ ! -f .env ]; then
   fi
   BAL="$(ask 'Account balance in USD, used to size lots (رصيد حسابك بالدولار) [10000]: ')"; BAL="${BAL:-10000}"
   [[ "$BAL" =~ ^[0-9]+([.][0-9]+)?$ ]] || die "balance must be a number"
-  SYM="$(ask 'Symbol [XAUUSD]: ')"; SYM="$(echo "${SYM:-XAUUSD}" | tr '[:lower:]' '[:upper:]')"
+  SYM="$(ask 'Symbol [XAUUSD]: ')"; SYM="$(echo "${SYM:-XAUUSD}" | tr '[:lower:]' '[:upper:]' | tr -cd 'A-Z')"
+  # broker suffixes (XAUUSDm, XAUUSD.pro) are not data-API symbols: keep the plain pair
+  [[ "$SYM" =~ ^(XAU|XAG|EUR|GBP|USD|AUD|NZD|CAD|CHF|JPY)[A-Z]{3}.+$ ]] && SYM="${SYM:0:6}"
   echo
   echo "Economic calendar: the agents pause trading around high-impact news."
   echo "Use the free (unofficial) ForexFactory weekly feed? Verify important events with official sources."

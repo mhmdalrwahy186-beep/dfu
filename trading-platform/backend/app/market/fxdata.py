@@ -28,6 +28,14 @@ FX = {"USD", "EUR", "GBP", "JPY", "CHF", "AUD", "NZD", "CAD", "SEK", "NOK", "SGD
 METALS = {"XAU", "XAG", "XPT", "XPD"}
 
 
+def base_pair(symbol: str) -> str:
+    """Strip broker suffixes: XAUUSDm / XAUUSD.pro / XAUUSDc -> XAUUSD (data APIs use the plain pair)."""
+    s = "".join(ch for ch in symbol.upper() if ch.isalpha())
+    if len(s) > 6 and (s[:3] in METALS or s[:3] in FX) and s[3:6] in FX:
+        return s[:6]
+    return s
+
+
 def asset_class_for(symbol: str) -> str:
     s = symbol.upper()
     if s[:3] in METALS:
@@ -149,7 +157,7 @@ class TwelveDataProvider(_FxBase):
 
     @staticmethod
     def td_symbol(symbol: str) -> str:
-        s = symbol.upper().replace("/", "")
+        s = base_pair(symbol)
         return f"{s[:3]}/{s[3:]}" if len(s) == 6 else s
 
     async def _get(self, path: str, params: dict) -> dict:
@@ -289,7 +297,7 @@ class OandaProvider(_FxBase):
 
     @staticmethod
     def instrument(symbol: str) -> str:
-        s = symbol.upper().replace("/", "").replace("_", "")
+        s = base_pair(symbol)
         return f"{s[:3]}_{s[3:]}" if len(s) == 6 else s
 
     async def _get(self, path: str, params: dict) -> dict:

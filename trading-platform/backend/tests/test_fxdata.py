@@ -294,3 +294,10 @@ async def test_closed_flag_expires_so_scans_resume(monkeypatch):
     real = _t.monotonic
     monkeypatch.setattr("app.market.fxdata.time.monotonic", lambda: real() + 700)
     assert p.is_market_open() is True
+
+
+def test_broker_suffix_symbols_map_to_plain_pair():
+    assert TwelveDataProvider.td_symbol("XAUUSDm") == "XAU/USD"
+    assert TwelveDataProvider.td_symbol("XAUUSDM") == "XAU/USD"
+    assert TwelveDataProvider.td_symbol("EURUSD.pro") == "EUR/USD"
+    assert OandaProvider.instrument("XAUUSDc") == "XAU_USD"
