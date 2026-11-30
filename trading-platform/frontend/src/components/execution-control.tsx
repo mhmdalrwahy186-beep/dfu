@@ -1,5 +1,5 @@
 "use client";
-import { Hand, Zap } from "lucide-react";
+import { BellRing, Hand, Zap } from "lucide-react";
 import { useState } from "react";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -24,7 +24,10 @@ export function ExecutionControl({ showVenue = true }: { showVenue?: boolean }) 
     try { await api("/execution/settings", { method: "PUT", body: { venue, mode, confirm } }); ex.reload(); setAsk(null); }
     catch (e) { setErr((e as Error).message); }
   };
-  const choose = (venue: string, mode: string) => (mode === "auto" && d?.mode !== "auto" ? setAsk({ venue, mode }) : save(venue, mode));
+  const choose = (venue: string, mode: string) => {
+    if (venue === "signals") return save(venue, "manual"); // signals are never executed; mode does not apply
+    return mode === "auto" && (d?.mode !== "auto" || d?.venue === "signals") ? setAsk({ venue, mode }) : save(venue, mode);
+  };
   if (!d) return null;
   const opt = (mode: string, Icon: typeof Zap, label: string, desc: string) => (
     <button disabled={!can("admin")} onClick={() => choose(d.venue, mode)} aria-pressed={d.mode === mode}
@@ -37,16 +40,23 @@ export function ExecutionControl({ showVenue = true }: { showVenue?: boolean }) 
   );
   return (
     <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        {opt("manual", Hand, t("manual"), t("manualDesc"))}
-        {opt("auto", Zap, t("auto"), t("autoDesc"))}
-      </div>
+      {d.venue === "signals" ? (
+        <div className="flex items-start gap-3 rounded-xl border border-[color:var(--accent)] bg-[var(--accent-soft)] p-3">
+          <BellRing size={20} className="shrink-0 text-accent" />
+          <span><span className="block text-sm font-semibold">{t("signalsOnly")}</span><span className="mt-0.5 block text-xs text-ink-3">{t("signalsOnlyDesc")}</span></span>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {opt("manual", Hand, t("manual"), t("manualDesc"))}
+          {opt("auto", Zap, t("auto"), t("autoDesc"))}
+        </div>
+      )}
       {showVenue && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-ink-3">{t("venue")}:</span>
-          <Select value={d.venue} disabled={!can("admin")} onChange={(e) => choose(e.target.value, d.mode)}
-            options={[{ value: "internal_paper", label: t("venuePaper") }, { value: "mt5", label: t("venueMt5") }]} />
-          {d.provider !== "mt5" && <span className="text-ink-3">MT5 requires MARKET_DATA_PROVIDER=mt5</span>}
+          <Select value={d.venue} disabled={!can("admin")} onChange={(e) => choose(e.target.value, e.target.value === "signals" || d.venue === "signals" ? "manual" : d.mode)}
+            options={[{ value: "signals", label: t("venueSignals") }, { value: "internal_paper", label: t("venuePaper") }, { value: "mt5", label: t("venueMt5") }]} />
+          {d.venue === "mt5" && d.provider !== "mt5" && <span className="text-ink-3">MT5 requires MARKET_DATA_PROVIDER=mt5</span>}
         </div>
       )}
       {!can("admin") && <p className="text-[11px] text-ink-3">Only an administrator can change the execution mode.</p>}

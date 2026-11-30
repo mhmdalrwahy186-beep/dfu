@@ -23,7 +23,7 @@ GATES = ["backtest", "out_of_sample", "walk_forward", "paper_trading", "human_ap
 def performance_report() -> dict:
     with session_scope() as s:
         closed = list(s.scalars(select(Position).where(Position.status == "closed", Position.realized_pnl.is_not(None))))
-        shadow = list(s.scalars(select(ShadowTrade).where(ShadowTrade.status != "open")))
+        shadow = list(s.scalars(select(ShadowTrade).where(ShadowTrade.status != "open", ShadowTrade.kind == "rejected")))
         decisions = list(s.scalars(select(AgentDecision)))
     pnl = np.array([p.realized_pnl for p in closed]) if closed else np.array([])
     wins, losses = pnl[pnl > 0], pnl[pnl <= 0]

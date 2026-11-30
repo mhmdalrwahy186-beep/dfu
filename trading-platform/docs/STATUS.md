@@ -8,8 +8,8 @@ development session.
 | Check | Result |
 |---|---|
 | Backend lint (`ruff check app tests`) | passing |
-| Backend tests on SQLite | **227 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
-| Backend tests on PostgreSQL 16 | **227 passed**, 7 skipped |
+| Backend tests on SQLite | **246 passed**, 7 skipped (wrong-direction mode not applicable to non-directional agents) |
+| Backend tests on PostgreSQL 16 | **246 passed**, 7 skipped |
 | Alembic migrations (PostgreSQL) | `upgrade head`, `check` (no drift), `downgrade base` → `upgrade head` round-trip all passing |
 | `pip-audit` (runtime requirements) | no known vulnerabilities |
 | Frontend `tsc --noEmit` | passing |
@@ -47,6 +47,7 @@ development session.
 | Execution venue switch (internal paper / MT5 demo) and **auto / manual** mode | built and tested; browser-verified (manual Execute → bridge opened the order with SL/TP) |
 | Signals page (pending signals, countdown, Execute / Dismiss, signal history) | built; English and Arabic verified |
 | Safety: demo-only (server + bridge), re-validation, price-drift guard, idempotency + adoption, unexpected-position kill switch, MT5-equity loss limits | built and tested (19 MT5 tests) |
+| Signals-only mode (Telegram notifications, no orders, hypothetical track record, TP/SL outcome alerts) | built and tested (`tests/test_signals_mode.py`) |
 | Found and fixed during live testing | comma-separated list env vars (e.g. `WATCHLIST=XAUUSD`) crashed start-up — fixed and covered by `tests/test_config.py` |
 
 ## Completed (by phase)

@@ -133,18 +133,19 @@ def revoke_token(user: User = Depends(require_role("admin"))):
 def get_exec(user: User = Depends(get_current_user)):
     rt = get_runtime()
     return {**execution_settings(), "provider": rt.settings.market_data_provider,
-            "venues": {"internal_paper": "Internal paper broker (virtual funds)", "mt5": "MetaTrader 5 DEMO account via bridge"}}
+            "venues": {"internal_paper": "Internal paper broker (virtual funds)", "mt5": "MetaTrader 5 DEMO account via bridge",
+                       "signals": "Signals only: notifications, nothing is executed"}}
 
 
 class ExecIn(BaseModel):
-    venue: str = Field(pattern="^(internal_paper|mt5)$")
+    venue: str = Field(pattern="^(internal_paper|mt5|signals)$")
     mode: str = Field(pattern="^(auto|manual)$")
     confirm: bool = False
 
 
 @router.put("/execution/settings")
 def put_exec(body: ExecIn, user: User = Depends(require_role("admin"))):
-    if body.mode == "auto" and not body.confirm:
+    if body.mode == "auto" and body.venue != "signals" and not body.confirm:
         raise HTTPException(400, "switching to automatic execution requires explicit confirmation")
     try:
         return set_execution_settings(body.venue, body.mode, get_runtime().settings, user.id)
@@ -205,3 +206,10 @@ async def dismiss_signal(pid: str, user: User = Depends(require_role("trader")))
         return await get_runtime().router.dismiss(pid, user.id)
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/signals/track-record")
+def signals_track_record(user: User = Depends(get_current_user)):
+    from app.services.shadow import track_record
+
+    return track_record()

@@ -80,6 +80,7 @@ WATCHLIST=XAUUSD
 - **مكان التنفيذ:** «ميتاتريدر 5 (حساب تجريبي)».
 - **يدوي** (نوصي بالبدء به): لا يُرسل شيء إلى MT5 إلا بعد ضغطك «تنفيذ».
 - **تلقائي:** يطلب تأكيدًا عند التفعيل. كل صفقة يوافق عليها الجميع تُرسل فورًا.
+- **إشارات فقط (تنبيهات):** لا يُرسل أي أمر إلى MT5 أبدًا. تصلك كل إشارة على تيليجرام لتتداول بنفسك، ثم تنبيه عند وصولها للهدف أو الوقف. التفاصيل في `windows/README_AR.md`.
 
 ### 5) قبل أن تظهر أول إشارة
 هذه الشروط مقصودة لحماية أموالك:
@@ -149,8 +150,11 @@ WATCHLIST=XAUUSD
     15m/1h/4h/1d candles (converted to UTC), positions and deals.
   - It uploads history to `/api/mt5/bridge/history` and polls `/api/mt5/bridge/commands`.
   - It authenticates with a dedicated bridge token: admin-created, stored hashed, revocable.
-- **Execution:** venue `internal_paper` or `mt5`, mode `auto` or `manual` (`PUT /api/execution/settings`, admin only;
+- **Execution:** venue `internal_paper`, `mt5` or `signals`, mode `auto` or `manual` (`PUT /api/execution/settings`, admin only;
   `auto` needs explicit confirmation).
+  - `signals` (signals only): nothing is ever executed. Each unanimous TRADE is recorded as a `ShadowTrade(kind="signal")`,
+    sent to Telegram without buttons, and its hypothetical TP/SL/expiry outcome is notified when resolved.
+    An open signal blocks a second one on the same symbol. Track record: `GET /api/signals/track-record`.
   - In manual mode, approved proposals become `awaiting_manual` signals at `GET /api/signals/pending`.
   - `POST /api/signals/{id}/execute` and `POST /api/signals/{id}/dismiss` act on them before the approval expires.
     Dismissed and expired signals go to the shadow ledger.

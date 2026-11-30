@@ -104,3 +104,24 @@ async def test_llm_failure_fails_closed(monkeypatch):
                           settings=get_settings(), now=datetime.now(UTC), llm=mgr, agent_params={"16": {"llm_provider": "anthropic"}})
     r = await CriticalReviewAgent().run(ctx, 5)
     assert r.decision == Decision.ERROR
+
+
+def test_old_local_database_gets_new_columns_on_startup(tmp_path):
+    """A database created by an earlier version (missing shadow_trades.kind) is upgraded additively."""
+    from sqlalchemy import create_engine, inspect, text
+
+    from app.db import Base, add_missing_columns
+
+    eng = create_engine(f"sqlite:///{tmp_path}/old.db")
+    Base.metadata.create_all(eng)
+    with eng.begin() as c:  # simulate the previous schema: drop the column added in this version
+        c.execute(text("DROP INDEX IF EXISTS ix_shadow_trades_kind"))
+        c.execute(text("ALTER TABLE shadow_trades DROP COLUMN kind"))
+        c.execute(text("INSERT INTO shadow_trades (id, proposal_id, symbol, direction, strategy, entry_price, stop_loss, take_profit, "
+                       "quantity, decision_time, expires_at, status, hypothetical_fees, rejection_reasons, rejecting_agents, data_mode, created_at) "
+                       "VALUES ('a','p','XAUUSD','long','s',1,0.9,1.2,1,'2026-01-01','2026-01-02','open',0,'[]','[]','LIVE','2026-01-01')"))
+    assert "shadow_trades.kind" in add_missing_columns(eng)
+    assert "kind" in {c["name"] for c in inspect(eng).get_columns("shadow_trades")}
+    with eng.begin() as c:
+        assert c.execute(text("SELECT kind FROM shadow_trades WHERE id='a'")).scalar() == "rejected"  # existing rows kept
+    assert add_missing_columns(eng) == []  # idempotent

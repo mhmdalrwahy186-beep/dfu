@@ -158,9 +158,20 @@ class Monitor:
         return {"problems": problems}
 
     async def resolve_shadow(self) -> None:
-        n = await shadow.resolve_open(self.rt.market)
-        if n:
-            bus.publish("shadow.resolved", {"count": n})
+        resolved = await shadow.resolve_open(self.rt.market)
+        if resolved:
+            bus.publish("shadow.resolved", {"count": len(resolved)})
+        for r in resolved:
+            if r["kind"] != "signal":
+                continue
+            side = "BUY" if r["direction"] == "long" else "SELL"
+            icon, ar = {"win": ("🎯", "وصلت جني الأرباح"), "loss": ("❌", "ضربت وقف الخسارة")}.get(r["status"], ("⌛", "انتهت مدتها"))
+            rtxt = f"{r['r']:+.2f}R" if r["r"] is not None else ""
+            text = (f"{icon} <b>VX Trading</b> — نتيجة إشارة / signal result\n<b>{r['symbol']}</b> {side}: {ar} "
+                    f"({r['status']}) {rtxt}\nالدخول {r['entry']:.5g} ← الخروج {r['exit']:.5g}\n<i>نتيجة افتراضية بسعر الإشارة</i>")
+            await self.rt.notifier.notify("take_profit" if r["status"] == "win" else "stop_loss",
+                                          f"Signal {r['symbol']} {side}: {r['status']} {rtxt}",
+                                          f"Entry {r['entry']} -> exit {r['exit']} (hypothetical).", telegram_text=text)
 
     async def hourly_maintenance(self) -> None:
         now = datetime.now(UTC)

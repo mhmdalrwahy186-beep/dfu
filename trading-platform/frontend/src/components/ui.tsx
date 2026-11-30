@@ -85,6 +85,7 @@ const TONES: Record<string, string> = {
   warn: "bg-[var(--warning-soft)] text-warn border-[color:var(--warning)]/30",
   info: "bg-[var(--accent-soft)] text-accent-2 border-[color:var(--accent)]/30",
   muted: "bg-surface-2 text-ink-2 border-line",
+  gold: "bg-[var(--accent)] text-black border-[color:var(--accent)]",
 };
 
 export function Badge({ tone = "muted", children, className, title }: { tone?: keyof typeof TONES; children: React.ReactNode; className?: string; title?: string }) {

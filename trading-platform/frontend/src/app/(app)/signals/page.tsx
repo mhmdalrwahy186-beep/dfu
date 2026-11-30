@@ -3,7 +3,7 @@ import { Check, Clock, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExecutionControl } from "@/components/execution-control";
 import { ProposalDetail } from "@/components/proposal-detail";
-import { Badge, Button, Card, DataModeBadge, Empty, ErrorNote, Modal, PageHeader, Table, Td } from "@/components/ui";
+import { Badge, Button, Card, DataModeBadge, Empty, ErrorNote, Modal, PageHeader, Stat, Table, Td } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useEventRefresh } from "@/lib/events";
@@ -23,10 +23,11 @@ export default function Signals() {
   const pend = useApi<any>("/signals/pending", 10000);
   const hist = useApi<any[]>("/signals/history?limit=100", 30000);
   const mt5 = useApi<any>("/mt5/status", 15000);
+  const rec = useApi<any>("/signals/track-record", 30000);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [sel, setSel] = useState<string | null>(null);
-  useEventRefresh(["signal.", "consensus", "position", "order", "execution"], () => { pend.reload(); hist.reload(); mt5.reload(); });
+  useEventRefresh(["signal.", "consensus", "position", "order", "execution"], () => { pend.reload(); hist.reload(); mt5.reload(); rec.reload(); });
 
   const act = async (id: string, action: "execute" | "dismiss") => {
     setBusy(id); setMsg(null);
@@ -40,6 +41,37 @@ export default function Signals() {
     finally { setBusy(null); pend.reload(); hist.reload(); }
   };
   const st = mt5.data;
+  const r = rec.data;
+  const signalsMode = pend.data?.venue === "signals";
+  const resultTone = (x: string) => (x === "win" ? "good" : x === "loss" ? "bad" : x === "open" ? "info" : "muted");
+  const trackCard = (
+    <Card title={t("trackRecord")} subtitle={t("trackRecordSub")} actions={<Badge tone="warn">HYPOTHETICAL</Badge>}>
+      <ErrorNote error={rec.error} />
+      {!r?.total ? <Empty>{t("noSignalsYet")}</Empty> : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+            <Stat label={t("wins")} value={r.wins} tone="good" />
+            <Stat label={t("losses")} value={r.losses} tone={r.losses ? "bad" : undefined} />
+            <Stat label={t("hitRate")} value={r.hit_rate === null ? "—" : `${fmtNum(r.hit_rate, 1, lang)}%`} />
+            <Stat label={t("totalR")} value={`${r.total_r > 0 ? "+" : ""}${fmtNum(r.total_r, 2, lang)}R`} tone={r.total_r > 0 ? "good" : r.total_r < 0 ? "bad" : undefined} />
+            <Stat label={t("openSignals")} value={r.open} />
+          </div>
+          <div className="mt-4">
+            <Table head={[t("sentAt"), t("symbol"), t("direction"), t("entry"), t("stop"), t("target"), t("result"), "R"]}>
+              {r.items.slice(0, 50).map((i: any) => (
+                <tr key={i.id} className="cursor-pointer hover:bg-surface-2" onClick={() => setSel(i.proposal_id)}>
+                  <Td className="text-xs">{fmtTime(i.sent_at, tz, lang)}</Td><Td>{i.symbol}</Td>
+                  <Td><Badge tone={i.direction === "long" ? "good" : "bad"}>{i.direction === "long" ? "BUY" : "SELL"}</Badge></Td>
+                  <Td mono>{fmtPrice(i.entry, lang)}</Td><Td mono>{fmtPrice(i.stop_loss, lang)}</Td><Td mono>{fmtPrice(i.take_profit, lang)}</Td>
+                  <Td><Badge tone={resultTone(i.status)}>{i.status}</Badge></Td>
+                  <Td mono>{i.r === null ? "—" : `${i.r > 0 ? "+" : ""}${fmtNum(i.r, 2, lang)}`}</Td>
+                </tr>))}
+            </Table>
+          </div>
+        </>
+      )}
+    </Card>
+  );
 
   return (
     <div className="space-y-4">
@@ -60,7 +92,9 @@ export default function Signals() {
         </Card>
       </div>
 
-      <Card title={t("pendingSignals")} subtitle={pend.data?.mode === "auto" ? t("autoDesc") : t("manualDesc")}>
+      {signalsMode && trackCard}
+
+      {!signalsMode && <Card title={t("pendingSignals")} subtitle={pend.data?.mode === "auto" ? t("autoDesc") : t("manualDesc")}>
         <ErrorNote error={pend.error} />
         {msg && <div className={`mb-3 rounded-lg px-3 py-2 text-xs ${msg.ok ? "bg-[var(--good-soft)] text-good" : "bg-[var(--critical-soft)] text-[#ff9c9d]"}`}>{msg.text}</div>}
         {!pend.data?.signals?.length ? <Empty>{t("noPending")}</Empty> : (
@@ -93,7 +127,9 @@ export default function Signals() {
             ))}
           </div>
         )}
-      </Card>
+      </Card>}
+
+      {!signalsMode && (r?.total ?? 0) > 0 && trackCard}
 
       <Card title={t("signalHistory")} subtitle={t("historySubtitle")}>
         {!hist.data?.length ? <Empty /> : (
@@ -103,7 +139,7 @@ export default function Signals() {
                 <Td className="text-xs">{fmtTime(h.created_at, tz, lang)}</Td><Td>{h.symbol}</Td>
                 <Td><Badge tone={h.direction === "long" ? "good" : "bad"}>{h.direction === "long" ? "BUY" : "SELL"}</Badge></Td><Td>{h.strategy}</Td>
                 <Td mono>{fmtNum(h.score, 0)}</Td><Td mono>{fmtPrice(h.entry, lang)}</Td><Td mono>{fmtPrice(h.stop_loss, lang)}</Td><Td mono>{fmtPrice(h.take_profit, lang)}</Td>
-                <Td><Badge tone={["executed", "executing"].includes(h.outcome) ? "good" : h.outcome === "awaiting_manual" ? "info" : "muted"}>{h.outcome}</Badge></Td>
+                <Td><Badge tone={["executed", "executing"].includes(h.outcome) ? "good" : ["awaiting_manual", "signaled"].includes(h.outcome) ? "info" : "muted"}>{h.outcome}</Badge></Td>
               </tr>))}
           </Table>
         )}

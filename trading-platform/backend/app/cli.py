@@ -4,6 +4,7 @@
   python -m app.cli create-admin EMAIL --password-env VAR   (reads the password from environment variable VAR)
   python -m app.cli bridge-token                       (creates/rotates the MT5 bridge token and prints it once)
   python -m app.cli set-execution --venue mt5 --mode manual
+  python -m app.cli set-execution --venue signals --mode manual   (signals only: notifications, no orders)
 """
 from __future__ import annotations
 
@@ -82,7 +83,7 @@ def main(argv: list[str] | None = None) -> None:
     ca.add_argument("--password-env", help="name of an environment variable holding the password")
     sub.add_parser("bridge-token")
     se = sub.add_parser("set-execution")
-    se.add_argument("--venue", choices=["internal_paper", "mt5"], required=True)
+    se.add_argument("--venue", choices=["internal_paper", "mt5", "signals"], required=True)
     se.add_argument("--mode", choices=["auto", "manual"], required=True)
     a = p.parse_args(argv)
     if a.cmd == "create-admin":

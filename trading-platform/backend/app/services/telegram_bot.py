@@ -52,18 +52,18 @@ class TelegramBot:
         return data
 
     # ------------------------------------------------------------------ outgoing
-    def signal_message(self, info: dict) -> tuple[str, dict]:
+    def signal_message(self, info: dict, buttons: bool = True) -> tuple[str, dict | None]:
         from app.mt5.executor import lots_for
 
         buy = info["direction"] == "long"
         mt5_info = self.rt.mt5_store.symbols.get(info["symbol"])
-        size = f"{lots_for(info['quantity'], mt5_info)} lot" if mt5_info and info.get("venue") == "mt5" else f"{info['quantity']:.6g}"
+        size = f"{lots_for(info['quantity'], mt5_info)} lot" if mt5_info and info.get("venue") in ("mt5", "signals") else f"{info['quantity']:.6g}"
         try:
             exp = datetime.fromisoformat(info["expires_at"])
             mins = max(0, int((exp - datetime.now(UTC)).total_seconds() // 60))
         except (KeyError, ValueError):
             mins = None
-        venue = "MT5 DEMO" if info.get("venue") == "mt5" else "PAPER"
+        venue = {"mt5": "MT5 DEMO", "signals": "SIGNAL"}.get(info.get("venue"), "PAPER")
         text = (
             f"🟡 <b>VX Trading</b> — إشارة جديدة / New signal\n\n"
             f"<b>{_e(info['symbol'])}</b>  {'🟢 شراء BUY' if buy else '🔴 بيع SELL'}\n"
@@ -71,10 +71,15 @@ class TelegramBot:
             f"وقف الخسارة SL: <code>{info['stop_loss']:.5g}</code>\n"
             f"جني الأرباح TP: <code>{info['take_profit']:.5g}</code>\n"
             f"الحجم Size: <code>{_e(size)}</code>  ·  {venue}\n"
-            + (f"⏳ تنتهي خلال {mins} دقيقة / expires in {mins} min\n" if mins is not None else "")
-            + "\nكل الوكلاء المطلوبين وافقوا. يُعاد فحص السعر عند التنفيذ.\n"
-              "<i>حساب تجريبي — ليست نصيحة مالية · Demo — not financial advice</i>"
+            + (f"⏳ تنتهي خلال {mins} دقيقة / expires in {mins} min\n" if mins is not None and buttons else "")
+            + (f"R:R <code>{info['reward_risk']:.2f}</code> · مخاطرة 0.5% من الحساب / 0.5% risk\n" if info.get("reward_risk") else "")
+            + ("\nكل الوكلاء المطلوبين وافقوا. يُعاد فحص السعر عند التنفيذ.\n" if buttons else
+               "\nكل الوكلاء المطلوبين وافقوا. نفّذها بنفسك في تطبيق MT5 إذا قررت ذلك، "
+               "وتأكد أن السعر لم يبتعد كثيرًا عن سعر الدخول.\n")
+            + "<i>ليست نصيحة مالية ولا ربح مضمون · Not financial advice</i>"
         )
+        if not buttons:
+            return text, None
         pid = info["proposal_id"]
         markup = {"inline_keyboard": [[{"text": "✅ تنفيذ Execute", "callback_data": f"x:{pid}"},
                                        {"text": "❌ تجاهل Dismiss", "callback_data": f"d:{pid}"}]]}

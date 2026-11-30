@@ -333,10 +333,16 @@ class Position(TimestampMixin, Base):
 
 
 class ShadowTrade(TimestampMixin, Base):
-    """Hypothetical simulation of a REJECTED opportunity. Never mixed with real/paper results."""
+    """Hypothetical tracking of an opportunity that VX did not execute. Never mixed with real/paper results.
+
+    kind = "rejected": an opportunity the agents (or the user) rejected - used to measure agent value.
+    kind = "signal":   an approved signal sent as a notification in signals-only mode - its outcome
+                       (TP/SL/expiry) builds the signal track record.
+    """
 
     __tablename__ = "shadow_trades"
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    kind: Mapped[str] = mapped_column(String(16), default="rejected", server_default="rejected", index=True)
     proposal_id: Mapped[str] = mapped_column(String(32), unique=True)
     symbol: Mapped[str] = mapped_column(String(24), index=True)
     direction: Mapped[str] = mapped_column(String(8))

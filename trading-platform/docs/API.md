@@ -113,6 +113,7 @@ They never accept user sessions. See [MT5.md](MT5.md).
 | GET | `/api/signals/pending` | mt5 | Pending Signals |
 | POST | `/api/signals/{pid}/dismiss` | mt5 | Dismiss Signal |
 | POST | `/api/signals/{pid}/execute` | mt5 | Execute Signal |
+| GET | `/api/signals/track-record` | mt5 | Signals Track Record |
 | GET | `/api/strategies` | backtesting | Strategies |
 | POST | `/api/strategies/{key}/activate` | backtesting | Activate Strategy |
 | POST | `/api/strategies/{key}/disable` | backtesting | Disable Strategy |

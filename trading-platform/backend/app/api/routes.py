@@ -964,7 +964,8 @@ def shadow_trades(user: User = viewer, db: Session = Depends(get_db)):
     rows = [row(t, ["id", "proposal_id", "symbol", "direction", "strategy", "entry_price", "stop_loss", "take_profit", "quantity",
                     "decision_time", "expires_at", "status", "exit_price", "exit_time", "hypothetical_pnl", "hypothetical_fees",
                     "rejection_reasons", "rejecting_agents", "data_mode"])
-            for t in db.scalars(select(ShadowTrade).order_by(ShadowTrade.decision_time.desc()).limit(500))]
+            for t in db.scalars(select(ShadowTrade).where(ShadowTrade.kind == "rejected")
+                                .order_by(ShadowTrade.decision_time.desc()).limit(500))]
     resolved = [r for r in rows if r["status"] != "open"]
     approved = db.scalars(select(Position).where(Position.status == "closed")).all()
     return {

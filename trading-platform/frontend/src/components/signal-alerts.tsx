@@ -51,6 +51,9 @@ export function SignalAlerts() {
     if (e.topic === "signal.pending")
       push({ tone: "gold", href: "/signals", title: ar ? `⚡ إشارة جديدة: ${d.symbol}` : `⚡ New signal: ${d.symbol}`,
         body: `${d.direction === "long" ? (ar ? "شراء" : "BUY") : (ar ? "بيع" : "SELL")} · ${d.entry} · SL ${d.stop_loss} · TP ${d.take_profit}` }, true);
+    if (e.topic === "signal.sent")
+      push({ tone: "gold", href: "/signals", title: ar ? `🔔 إشارة: ${d.symbol}` : `🔔 Signal: ${d.symbol}`,
+        body: `${d.direction === "long" ? (ar ? "شراء" : "BUY") : (ar ? "بيع" : "SELL")} · ${d.entry} · SL ${d.stop_loss} · TP ${d.take_profit}` }, true);
     if (e.topic === "position.opened")
       push({ tone: "good", href: "/trades", title: ar ? "✅ تم فتح صفقة" : "✅ Position opened", body: `${d.symbol ?? ""} ${d.side ?? ""} ${d.price ?? d.avg_price ?? ""}` }, true);
     if (e.topic === "position.closed")

@@ -92,10 +92,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
         <header className="flex h-14 items-center gap-2 border-b border-line bg-bg/80 px-3 backdrop-blur sm:px-5">
           <button className="rounded-md p-1.5 text-ink-2 hover:bg-surface-2 lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}><Menu size={18} /></button>
           <div className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-            {s?.execution?.venue !== "mt5" && <Badge tone={s?.trading_mode === "live" ? "bad" : "info"} title={t("simulatedFunds")}>{s?.trading_mode === "live" ? t("live") : t("paper")}</Badge>}
+            {s?.execution?.venue === "internal_paper" && <Badge tone={s?.trading_mode === "live" ? "bad" : "info"} title={t("simulatedFunds")}>{s?.trading_mode === "live" ? t("live") : t("paper")}</Badge>}
             <DataModeBadge mode={s?.data_mode} />
-            {s?.execution && <Link href="/signals"><Badge tone={s.execution.mode === "auto" ? "warn" : "info"} title={t("executionMode")}>
-              {s.execution.venue === "mt5" ? "MT5 DEMO" : t("paper")} · {s.execution.mode === "auto" ? t("auto") : t("manual")}</Badge></Link>}
+            {s?.execution && <Link href="/signals" className="shrink-0"><Badge tone={s.execution.venue === "signals" ? "gold" : s.execution.mode === "auto" ? "warn" : "info"} title={t("executionMode")}>
+              {s.execution.venue === "signals" ? t("signalsBadge") : <>{s.execution.venue === "mt5" ? "MT5 DEMO" : t("paper")} · {s.execution.mode === "auto" ? t("auto") : t("manual")}</>}</Badge></Link>}
             <Badge tone={connected ? "good" : "muted"}><Radio size={11} /> {connected ? "WS" : "WS off"}</Badge>
             {s && !s.worker.enabled && <Badge tone="warn" title="Background worker disabled">worker off</Badge>}
           </div>

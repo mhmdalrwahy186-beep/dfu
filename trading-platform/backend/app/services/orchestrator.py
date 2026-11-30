@@ -311,7 +311,9 @@ class Orchestrator:
             await notifier.notify("trade_approved", f"Unanimous approval: {prop.symbol} {prop.direction}",
                                   f"{len(required)}/{len(required)} agents approved. Strategy {prop.strategy}, "
                                   f"entry {prop.entry_price:.8g}, SL {prop.stop_loss:.8g}, TP {prop.take_profit:.8g}. "
-                                  f"Data mode {prop.data_mode}.")
+                                  f"Data mode {prop.data_mode}.",
+                                  # signals-only and manual mode send their own, richer Telegram message
+                                  telegram=self.rt.router.venue != "signals" and self.rt.router.mode != "manual")
             self._status("18", "analyzing", f"routing {prop.symbol} ({self.rt.router.venue}, {self.rt.router.mode})")
             exec_res = await self.rt.router.on_approved(prop.id, prop.symbol)
             if exec_res.get("awaiting_manual"):

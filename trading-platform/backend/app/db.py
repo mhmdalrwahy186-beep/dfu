@@ -79,4 +79,36 @@ def get_db() -> Iterator[Session]:
 def create_all():
     from app import models  # noqa: F401  (register models)
 
-    Base.metadata.create_all(get_engine())
+    engine = get_engine()
+    Base.metadata.create_all(engine)
+    add_missing_columns(engine)
+
+
+def add_missing_columns(engine) -> list[str]:
+    """Additive schema upgrade for installs created with create_all (local SQLite installs).
+
+    Adds columns that exist in the models but not in the database, plus their indexes.
+    Never drops or alters existing data. Production PostgreSQL uses Alembic migrations instead.
+    """
+    from sqlalchemy import inspect, text
+
+    insp = inspect(engine)
+    added = []
+    for table in Base.metadata.sorted_tables:
+        if not insp.has_table(table.name):
+            continue
+        existing = {c["name"] for c in insp.get_columns(table.name)}
+        for col in table.columns:
+            if col.name in existing:
+                continue
+            ddl = f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(engine.dialect)}'
+            if col.server_default is not None:
+                ddl += f" DEFAULT '{col.server_default.arg}'"
+                if not col.nullable:
+                    ddl += " NOT NULL"
+            with engine.begin() as conn:
+                conn.execute(text(ddl))
+            added.append(f"{table.name}.{col.name}")
+        for idx in table.indexes:
+            idx.create(engine, checkfirst=True)
+    return added

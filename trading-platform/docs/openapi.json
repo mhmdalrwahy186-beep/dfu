@@ -1,7 +1,7 @@
 {
  "openapi": "3.1.0",
  "info": {
-  "title": "Aegis Consensus Trading API",
+  "title": "VX Trading API",
   "description": "Multi-agent AI trading platform with strict unanimous consensus. Paper trading by default.",
   "version": "1.0.0"
  },
@@ -2790,6 +2790,160 @@
     }
    }
   },
+  "/api/settings/calendar-url": {
+   "put": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Set Calendar Url",
+    "operationId": "set_calendar_url_api_settings_calendar_url_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CalendarUrlIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/calendar/refresh": {
+   "post": {
+    "tags": [
+     "intelligence"
+    ],
+    "summary": "Calendar Refresh",
+    "operationId": "calendar_refresh_api_calendar_refresh_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/validate-all": {
+   "get": {
+    "tags": [
+     "backtesting"
+    ],
+    "summary": "Validate All Latest",
+    "operationId": "validate_all_latest_api_strategies_validate_all_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "backtesting"
+    ],
+    "summary": "Validate All",
+    "operationId": "validate_all_api_strategies_validate_all_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ValidateAllIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/strategies/validate-all/{job_id}": {
+   "get": {
+    "tags": [
+     "backtesting"
+    ],
+    "summary": "Validate All Status",
+    "operationId": "validate_all_status_api_strategies_validate_all__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/mt5/bridge/snapshot": {
    "post": {
     "tags": [
@@ -3188,6 +3342,25 @@
      }
     }
    }
+  },
+  "/api/signals/track-record": {
+   "get": {
+    "tags": [
+     "mt5"
+    ],
+    "summary": "Signals Track Record",
+    "operationId": "signals_track_record_api_signals_track_record_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -3415,6 +3588,24 @@
     ],
     "title": "BrokerIn"
    },
+   "CalendarUrlIn": {
+    "properties": {
+     "url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Url"
+     }
+    },
+    "type": "object",
+    "title": "CalendarUrlIn"
+   },
    "CloseIn": {
     "properties": {
      "confirm": {
@@ -3605,7 +3796,7 @@
     "properties": {
      "venue": {
       "type": "string",
-      "pattern": "^(internal_paper|mt5)$",
+      "pattern": "^(internal_paper|mt5|signals)$",
       "title": "Venue"
      },
      "mode": {
@@ -4107,6 +4298,79 @@
      "mfa_enabled"
     ],
     "title": "UserOut"
+   },
+   "ValidateAllIn": {
+    "properties": {
+     "symbol": {
+      "type": "string",
+      "pattern": "^[A-Z0-9]{3,20}$",
+      "title": "Symbol"
+     },
+     "timeframe": {
+      "type": "string",
+      "title": "Timeframe",
+      "default": "1h"
+     },
+     "days": {
+      "type": "integer",
+      "maximum": 1500.0,
+      "minimum": 30.0,
+      "title": "Days",
+      "default": 1200
+     },
+     "starting_capital": {
+      "type": "number",
+      "maximum": 10000000.0,
+      "minimum": 50.0,
+      "title": "Starting Capital",
+      "default": 10000
+     },
+     "fee_pct": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Fee Pct",
+      "default": 0.0
+     },
+     "spread_pct": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Spread Pct",
+      "default": 0.02
+     },
+     "slippage_pct": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Slippage Pct",
+      "default": 0.02
+     },
+     "risk_per_trade_pct": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.05,
+      "title": "Risk Per Trade Pct",
+      "default": 0.5
+     },
+     "min_reward_risk": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 1.5,
+      "title": "Min Reward Risk",
+      "default": 2.0
+     },
+     "agent_filters": {
+      "type": "boolean",
+      "title": "Agent Filters",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "symbol"
+    ],
+    "title": "ValidateAllIn"
    },
    "ValidationError": {
     "properties": {
