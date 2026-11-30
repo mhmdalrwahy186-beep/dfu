@@ -210,6 +210,6 @@ async def dismiss_signal(pid: str, user: User = Depends(require_role("trader")))
 
 @router.get("/signals/track-record")
 def signals_track_record(user: User = Depends(get_current_user)):
-    from app.services.shadow import track_record
+    from app.services.shadow import track_record_full
 
-    return track_record()
+    return track_record_full(get_runtime().settings)

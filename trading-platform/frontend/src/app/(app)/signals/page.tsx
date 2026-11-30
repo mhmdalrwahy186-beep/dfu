@@ -2,6 +2,7 @@
 import { Check, Clock, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ExecutionControl } from "@/components/execution-control";
+import { PerformanceBlock } from "@/components/signal-performance";
 import { ProposalDetail } from "@/components/proposal-detail";
 import { Badge, Button, Card, DataModeBadge, Empty, ErrorNote, Modal, PageHeader, Stat, Table, Td } from "@/components/ui";
 import { api, useApi } from "@/lib/api";
@@ -56,6 +57,7 @@ export default function Signals() {
             <Stat label={t("totalR")} value={`${r.total_r > 0 ? "+" : ""}${fmtNum(r.total_r, 2, lang)}R`} tone={r.total_r > 0 ? "good" : r.total_r < 0 ? "bad" : undefined} />
             <Stat label={t("openSignals")} value={r.open} />
           </div>
+          {r.performance && <PerformanceBlock pf={r.performance} />}
           <div className="mt-4">
             <Table head={[t("sentAt"), t("symbol"), t("direction"), t("entry"), t("stop"), t("target"), t("result"), "R"]}>
               {r.items.slice(0, 50).map((i: any) => (

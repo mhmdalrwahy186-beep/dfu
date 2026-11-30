@@ -35,7 +35,7 @@ docker compose version >/dev/null 2>&1 || die "Docker Compose plugin is missing.
 ok "Docker $(docker --version | awk '{print $3}' | tr -d ,)"
 
 # Small servers (1 GB RAM) need swap to build the images.
-if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 1900 ] && ! swapon --show | grep -q .; then
+if [ "$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)" -lt 3900 ] && ! swapon --show | grep -q .; then
   say "Adding 2 GB swap (small server)"
   fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
   grep -q '^/swapfile' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
@@ -140,8 +140,35 @@ if ! grep -q '^BROKER_SYMBOLS=' .env; then
   echo "BROKER_SYMBOLS=$W:$BS" >> .env
 fi
 
+if ! grep -q '^NEWS_RSS_FEEDS=.' .env; then
+  # official central-bank press feeds (public); news is analysed as untrusted data, never as instructions
+  sed -i '/^NEWS_RSS_FEEDS=/d' .env
+  echo "NEWS_RSS_FEEDS=https://www.federalreserve.gov/feeds/press_all.xml,https://www.ecb.europa.eu/rss/press.html" >> .env
+fi
+if ! grep -q '^WEB_DASHBOARD=' .env; then
+  say "Web dashboard (لوحة التحكم من المتصفح)"
+  echo "A private HTTPS dashboard (performance, signals, agents). Login required. Uses a free <ip>.sslip.io address"
+  echo "when you have no domain. Needs ports 80 and 443 open. Building it adds ~10 minutes the first time."
+  W="$(ask 'Enable the web dashboard? / تفعيل لوحة التحكم؟ [Y/n]: ')"
+  if [[ "${W:-Y}" =~ ^[Nn] ]]; then
+    echo "WEB_DASHBOARD=false" >> .env
+  else
+    echo "WEB_DASHBOARD=true" >> .env
+    if ! grep -qE '^DOMAIN=.+' .env; then
+      IP="$( (ip -4 route get 1.1.1.1 2>/dev/null || true) | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}' | head -1)"
+      if [[ ! "$IP" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$IP" =~ ^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.) ]]; then
+        IP="$(ask 'Public IP of this server (عنوان IP للسيرفر): ')"
+      fi
+      DOM="$(echo "$IP" | tr '.' '-').sslip.io"
+      sed -i '/^DOMAIN=/d;/^CORS_ORIGINS=/d' .env
+      { echo "DOMAIN=$DOM"; echo "CORS_ORIGINS=https://$DOM"; } >> .env
+    fi
+    command -v ufw >/dev/null && ufw status | grep -q "Status: active" && { ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; }
+  fi
+fi
+
 PROFILE=""
-grep -qE '^DOMAIN=.+' .env && PROFILE="--profile web"
+grep -q '^WEB_DASHBOARD=true' .env && grep -qE '^DOMAIN=.+' .env && PROFILE="--profile web"
 
 say "4/6 Build and start (first time: 5-15 minutes)"
 $COMPOSE $PROFILE up -d --build --remove-orphans </dev/null
@@ -163,7 +190,11 @@ echo
 ok "VX Trading is running 24/7 on this server (يعمل الآن على السيرفر)."
 echo "   • In about 20 seconds Telegram shows: VX Trading جاهز ويعمل 24 ساعة"
 echo "   • Nothing else to do: signals arrive automatically; nothing is executed."
-[ "$FIRST" = "1" ] && grep -qE '^DOMAIN=.+' .env && echo "   • Dashboard: https://$(grep '^DOMAIN=' .env | cut -d= -f2)  login admin@vx.local / $ADMIN_PW  (change it after login)"
+if [ -n "$PROFILE" ]; then
+  echo "   • Dashboard: https://$(grep '^DOMAIN=' .env | cut -d= -f2)"
+  echo "     login: $(grep '^BOOTSTRAP_ADMIN_EMAIL=' .env | cut -d= -f2) / $(grep '^BOOTSTRAP_ADMIN_PASSWORD=' .env | cut -d= -f2)"
+  echo "     (keep it private; turn on MFA in Settings after the first login)"
+fi
 echo "   • Update later: run the same install command again."
 echo "   • Logs:  cd $APP && $COMPOSE logs -f backend"
 }

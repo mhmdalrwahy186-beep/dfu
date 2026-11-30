@@ -173,3 +173,23 @@ async def test_server_defaults_applied_once_without_commands(rt, monkeypatch):  
     assert not state.risk_config().allow_short
     text = signal_assist.setup_summary(rt)
     assert "XAUUSDm" in text and "لا تحتاج تسوي أي شيء" in text
+
+
+def test_performance_costs_drawdown_and_breakdowns():
+    from app.services.shadow import performance
+
+    base = {"symbol": "XAUUSD", "strategy": "trend_following", "entry": 2000.0, "stop_loss": 1990.0, "direction": "long"}
+    items = [
+        {**base, "status": "win", "r": 2.0, "sent_at": "2026-11-02T10:00:00+00:00", "exit_time": "2026-11-02T15:00:00+00:00"},
+        {**base, "status": "loss", "r": -1.0, "sent_at": "2026-11-03T10:00:00+00:00", "exit_time": "2026-11-03T12:00:00+00:00"},
+        {**base, "status": "loss", "r": -1.0, "sent_at": "2026-11-04T10:00:00+00:00", "exit_time": "2026-11-04T12:00:00+00:00"},
+        {**base, "status": "open", "r": None, "sent_at": "2026-11-05T10:00:00+00:00", "exit_time": None},
+    ]
+    p = performance(items, 10000, 0.5, spread_pct=0.01, slippage_pct=0.02)
+    cost = (0.01 + 0.04) / 100 * 2000 / 10  # 0.1 R per trade
+    assert abs(items[0]["net_r"] - (2.0 - cost)) < 0.01
+    assert abs(p["net_r"] - (0.0 - 3 * cost)) < 0.02
+    assert p["profit_factor"] == round((2 - cost) / (2 + 2 * cost), 2)
+    assert p["max_drawdown_r"] == round(2 * (1 + cost), 2)
+    assert p["balance"] < 10000 * 1.01 and len(p["curve"]) == 3
+    assert p["by_asset"][0]["n"] == 3 and p["monthly"][0]["key"] == "2026-11"

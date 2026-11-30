@@ -46,3 +46,16 @@ Optional per agent (`llm_provider`: anthropic | openai | gemini | local). Used b
 - Responses are cached; daily/monthly spend limits are enforced from `api_usage`.
 - Using several models does not guarantee independence; agent effectiveness and correlated
   errors are measured in the Shadow and Learning centers.
+
+## 21 — Smart Money Concepts (required)
+
+`app/agents/smc_agent.py`. Deterministic detection on closed 1h candles (4h for context): fractal swing points,
+Break of Structure (BOS), Change of Character (CHoCH), order blocks (last opposite candle before a structure
+break), unfilled fair value gaps, liquidity sweeps (wick beyond a swing, close back inside) and the position
+in the 100-bar dealing range (premium / discount).
+
+* **Rejects** when: a CHoCH against the trade happened in the last 8 bars; a liquidity sweep against the trade
+  in the last 3 bars; or the entry is at the extreme 8 % of the range (buying at the top / selling at the bottom).
+* Everything else (4h structure against the trade, order blocks, FVGs) is reported as evidence or risk.
+* Parameters: `recent_bars` 8, `sweep_bars` 3, `extreme_zone` 0.92.
+* These concepts are treated as testable hypotheses, not guaranteed market behaviour.

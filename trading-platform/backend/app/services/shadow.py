@@ -149,6 +149,50 @@ def rejecting_agents_for(proposal_id: str) -> list[str]:
             AgentDecision.proposal_id == proposal_id, AgentDecision.decision != "APPROVE"))]
 
 
+def performance(items: list[dict], start_balance: float, risk_pct: float, spread_pct: float,
+                slippage_pct: float = 0.02) -> dict:
+    """Signal performance after estimated costs (spread + slippage converted to R), oldest first.
+
+    Simulated balance: each resolved signal risks ``risk_pct`` of the current balance (compounding).
+    Everything here is HYPOTHETICAL: entry at the signal price, costs estimated, no real fills.
+    """
+    from collections import defaultdict
+
+    done = sorted([i for i in items if i["status"] in ("win", "loss", "expired") and i["r"] is not None],
+                  key=lambda i: i["exit_time"] or i["sent_at"])
+    bal, peak, max_dd, cum, cum_peak, max_dd_r = start_balance, start_balance, 0.0, 0.0, 0.0, 0.0
+    curve, gains, losses = [], 0.0, 0.0
+    by_asset, by_strategy, by_month, by_week, by_day = (defaultdict(lambda: {"n": 0, "wins": 0, "r": 0.0}) for _ in range(5))
+    for i in done:
+        risk_dist = abs(i["entry"] - i["stop_loss"]) or 1e-12
+        cost_r = (spread_pct + 2 * slippage_pct) / 100 * i["entry"] / risk_dist
+        net = i["r"] - cost_r
+        i["net_r"] = round(net, 2)
+        gains += max(net, 0)
+        losses += max(-net, 0)
+        cum += net
+        cum_peak = max(cum_peak, cum)
+        max_dd_r = max(max_dd_r, cum_peak - cum)
+        bal *= 1 + risk_pct / 100 * net
+        peak = max(peak, bal)
+        max_dd = max(max_dd, (peak - bal) / peak * 100)
+        t = i["exit_time"] or i["sent_at"]
+        curve.append({"t": t, "balance": round(bal, 2), "r": round(cum, 2)})
+        for bucket, key in ((by_asset, i["symbol"]), (by_strategy, i["strategy"]), (by_month, t[:7]),
+                            (by_week, datetime.fromisoformat(t).strftime("%G-W%V")), (by_day, t[:10])):
+            b = bucket[key]
+            b["n"] += 1
+            b["wins"] += net > 0
+            b["r"] = round(b["r"] + net, 2)
+    tbl = lambda d: [{"key": k, **v} for k, v in sorted(d.items(), reverse=True)]  # noqa: E731
+    return {"start_balance": start_balance, "balance": round(bal, 2), "return_pct": round((bal / start_balance - 1) * 100, 2),
+            "profit_factor": round(gains / losses, 2) if losses else None, "profit_factor_infinite": bool(gains and not losses),
+            "max_drawdown_pct": round(max_dd, 2), "max_drawdown_r": round(max_dd_r, 2), "net_r": round(cum, 2),
+            "risk_pct": risk_pct, "cost_model": {"spread_pct": spread_pct, "slippage_pct_each_side": slippage_pct},
+            "curve": curve, "by_asset": tbl(by_asset), "by_strategy": tbl(by_strategy), "monthly": tbl(by_month)[:12],
+            "weekly": tbl(by_week)[:12], "daily": tbl(by_day)[:14]}
+
+
 def track_record(limit: int = 200) -> dict:
     """Outcomes of signals sent in signals-only mode (hypothetical: VX did not execute them)."""
     with session_scope() as s:
@@ -167,3 +211,14 @@ def track_record(limit: int = 200) -> dict:
             "losses": len(done) - wins, "hit_rate": round(wins / len(done) * 100, 1) if done else None,
             "total_r": round(sum(rs), 2) if rs else 0.0, "avg_r": round(sum(rs) / len(rs), 2) if rs else None,
             "items": items}
+
+
+def track_record_full(settings, limit: int = 1000) -> dict:
+    """Track record + cost-adjusted performance (dashboard and /performance)."""
+    from app.services import signal_assist, state
+
+    tr = track_record(limit)
+    spread = settings.assumed_spread_pct if settings.market_data_provider == "twelvedata" else 0.02
+    bal = signal_assist.prefs()["balance"] or settings.paper_starting_balance
+    tr["performance"] = performance(tr["items"], bal, state.risk_config().risk_per_trade_pct, spread)
+    return tr

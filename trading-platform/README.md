@@ -2,7 +2,7 @@
 
 _(internal code name: Aegis)_
 
-A risk-controlled, auditable trading platform where **20 specialized agents** evaluate the
+A risk-controlled, auditable trading platform where **21 specialized agents** evaluate the
 same frozen market snapshot independently, and a **deterministic unanimous-consensus engine**
 allows a trade only when *every* required agent approves the *exact same* proposal version.
 
@@ -16,15 +16,15 @@ allows a trade only when *every* required agent approves the *exact same* propos
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TradingView Lightweight Charts, Recharts, Motion |
 | Database | PostgreSQL 16 (production) · SQLite (development / tests) |
 | Infra | Docker, Docker Compose, Caddy (automatic HTTPS), GitHub Actions |
-| Tests | 272 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
+| Tests | 287 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
 
 ## What is in the box
 
-- **20 agents** (`backend/app/agents/`): Scanner, Technical (8 timeframes available, 4 used in voting),
+- **21 agents** (`backend/app/agents/`): Scanner, Technical (8 timeframes available, 4 used in voting),
   Fundamental/Macro, X/Twitter, News, Fact-Checking, Sentiment, On-Chain, Liquidity, Regime,
   Economic Calendar, Market Impact, Manipulation Detection (veto), Quant Strategy, Risk Management
   (absolute veto), Critical Review / Devil's Advocate (veto), Master Consensus, Execution,
-  Shadow Trading, Learning.
+  Shadow Trading, Learning, Smart Money Concepts.
 - **Unanimous consensus engine** (`app/consensus.py`): pure function; no majority voting,
   no overrides, version-hash pinning, approval expiry, direction agreement, veto checks.
 - **Deterministic risk engine** (`app/risk.py`): cost-aware position sizing, 0.5 % risk/trade,
@@ -97,6 +97,7 @@ abstains, errors, times out, returns invalid output, or disagrees on direction
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, diagrams, decision pipeline, data model |
 | [docs/AGENTS.md](docs/AGENTS.md) | All 20 agents: inputs, logic, veto rules, parameters |
 | [docs/MT5.md](docs/MT5.md) | MetaTrader 5 setup (Arabic + English), auto/manual execution, safety |
+| [docs/SIGNAL_BOT.md](docs/SIGNAL_BOT.md) | Telegram signal bot: requirements → implementation, gaps, credentials |
 | [docs/VPS_AR.md](docs/VPS_AR.md) | Phone-only: signals server on a Linux VPS + Telegram (Arabic) |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Local setup, configuration, first admin |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker Compose, HTTPS, backups, upgrades, operations |

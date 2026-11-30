@@ -344,22 +344,32 @@ async def open_text(rt) -> str:
 
 
 def report_text(days: int = 30) -> str:
-    from app.services.shadow import track_record
+    from app.config import get_settings
+    from app.services.shadow import track_record_full
 
-    tr = track_record(limit=1000)
+    tr = track_record_full(get_settings())
+    perf = tr["performance"]
     since = datetime.now(UTC) - timedelta(days=days)
     recent = [i for i in tr["items"] if datetime.fromisoformat(i["sent_at"]).replace(tzinfo=UTC) >= since
               and i["status"] in ("win", "loss", "expired")]
-    rs = [i["r"] for i in recent if i["r"] is not None]
-    wins = sum(1 for i in recent if (i["r"] or 0) > 0)
-    lines = [f"📊 <b>تقرير الإشارات — آخر {days} يوم</b> (افتراضي)",
+    rs = [i.get("net_r", i["r"]) for i in recent if i["r"] is not None]
+    wins = sum(1 for r in rs if r > 0)
+    pf = "∞" if perf["profit_factor_infinite"] else (perf["profit_factor"] if perf["profit_factor"] is not None else "—")
+    lines = [f"📊 <b>تقرير الإشارات — آخر {days} يوم</b> (افتراضي، بعد تقدير السبريد والانزلاق)",
              f"المنتهية: {len(recent)} · ✅ {wins} · ❌ {len(recent) - wins}",
              f"نسبة النجاح: {round(wins / len(recent) * 100) if recent else 0}% · المجموع: {sum(rs):+.2f}R",
              f"المفتوحة الآن: {tr['open']}",
-             f"منذ البداية: {tr['resolved']} منتهية · {tr['total_r']:+.2f}R"]
-    for i in recent[:8]:
+             "",
+             "<b>منذ البداية</b>",
+             f"عامل الربح PF: {pf} · أقصى تراجع: {perf['max_drawdown_pct']}% ({perf['max_drawdown_r']}R)",
+             f"رصيد محاكاة: ${perf['start_balance']:,.0f} → <b>${perf['balance']:,.2f}</b> ({perf['return_pct']:+.2f}%) "
+             f"بمخاطرة {perf['risk_pct']}% لكل إشارة"]
+    for a in perf["by_asset"][:4]:
+        lines.append(f"• {broker_symbol(a['key'])}: {a['n']} إشارة · {a['wins']} رابحة · {a['r']:+.2f}R")
+    for i in recent[:6]:
         icon = "🎯" if i["status"] == "win" else ("❌" if i["status"] == "loss" else "⌛")
-        lines.append(f"{icon} {i['symbol']} {'BUY' if i['direction'] == 'long' else 'SELL'} "
-                     f"{(i['r'] or 0):+.2f}R · {i['sent_at'][:10]}")
-    lines.append("<i>R = مضاعف المخاطرة: +2R تعني ربح ضعف المبلغ المخاطَر به. النتائج السابقة لا تضمن المستقبل.</i>")
+        lines.append(f"{icon} {broker_symbol(i['symbol'])} {'BUY' if i['direction'] == 'long' else 'SELL'} "
+                     f"{i.get('net_r', i['r'] or 0):+.2f}R · {i['sent_at'][:10]}")
+    lines.append("<i>R = مضاعف المخاطرة: +2R تعني ربح ضعف المبلغ المخاطَر به. نتائج افتراضية وليست صفقات منفّذة؛ "
+                 "النتائج السابقة لا تضمن المستقبل.</i>")
     return "\n".join(lines)
