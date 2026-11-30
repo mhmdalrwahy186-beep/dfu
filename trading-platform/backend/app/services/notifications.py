@@ -53,7 +53,7 @@ class Notifier:
 
     async def notify(self, category: str, title: str, body: str, severity: str = "info",
                      telegram_text: str | None = None, telegram_markup: dict | None = None,
-                     telegram: bool = True) -> None:
+                     telegram: bool = True, telegram_photo: bytes | None = None) -> None:
         prefs = get_state("notification_prefs", {"enabled": {c: True for c in CATEGORIES}})
         enabled = prefs.get("enabled", {}).get(category, True)
         statuses = {"in_app": "stored"}
@@ -72,7 +72,9 @@ class Notifier:
         if external:
             text = f"[{severity.upper()}] {title}\n{body}"[:3500]
             if ch["telegram"] and telegram:
-                tasks["telegram"] = self._telegram(telegram_text or text, telegram_markup, html=telegram_text is not None)
+                tasks["telegram"] = (self._telegram_photo(telegram_photo, telegram_text or text, telegram_text is not None)
+                                     if telegram_photo else
+                                     self._telegram(telegram_text or text, telegram_markup, html=telegram_text is not None))
             if ch["discord"]:
                 tasks["discord"] = self._discord(text)
             if ch["email"]:
@@ -100,6 +102,25 @@ class Notifier:
             r = await c.post(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendMessage", json=body)
         self._usage("telegram", r.status_code == 200)
         return r.status_code == 200
+
+    async def _telegram_photo(self, photo: bytes, caption: str, html: bool) -> bool:
+        """Chart + text in one message (caption limit 1024); longer text goes as a second message."""
+        data = {"chat_id": str(self.s.telegram_chat_id)}
+        if len(caption) <= 1000:
+            data["caption"] = caption
+            if html:
+                data["parse_mode"] = "HTML"
+        try:
+            async with httpx.AsyncClient(timeout=20) as c:
+                r = await c.post(f"https://api.telegram.org/bot{self.s.telegram_bot_token}/sendPhoto", data=data,
+                                 files={"photo": ("signal.png", photo, "image/png")})
+            ok = r.status_code == 200
+        except httpx.HTTPError:
+            ok = False
+        if not ok or "caption" not in data:
+            return await self._telegram(caption, None, html=html)  # text always arrives, even if the photo failed
+        self._usage("telegram", ok)
+        return ok
 
     async def _discord(self, text: str) -> bool:
         async with httpx.AsyncClient(timeout=10) as c:

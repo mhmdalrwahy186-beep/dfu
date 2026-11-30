@@ -173,6 +173,14 @@ class Monitor:
                                           f"Signal {r['symbol']} {side}: {r['status']} {rtxt}",
                                           f"Entry {r['entry']} -> exit {r['exit']} (hypothetical).", telegram_text=text)
 
+    async def signal_management(self) -> None:
+        """Signals-only: +1R break-even suggestions and high-impact news warnings for open signals."""
+        if self.rt.router.venue != "signals":
+            return
+        from app.services import signal_assist
+
+        await signal_assist.management_alerts(self.rt)
+
     async def auto_validate(self) -> None:
         """Weekly automatic re-validation (only when the owner enabled /auto and Telegram is configured)."""
         from app.services import auto_validation

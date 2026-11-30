@@ -34,10 +34,11 @@ async def test_signal_is_notified_and_nothing_is_executed(tg):  # noqa: F811
         rows = list(s.scalars(select(ShadowTrade).where(ShadowTrade.proposal_id == prop.id)))
         assert [r.kind for r in rows] == ["signal"] and rows[0].status == "open"
     assert count(Order) == 0 and count(Position) == 0 and count(BridgeCommand) == 0
-    msgs = [b for b in sent(tg["calls"], "sendMessage") if prop.symbol in b.get("text", "")]
-    assert msgs and msgs[0]["chat_id"] == CHAT
-    assert all("reply_markup" not in m for m in msgs)  # no Execute button in signals-only mode
-    assert "R:R" in msgs[0]["text"]
+    photos = sent(tg["calls"], "sendPhoto")  # chart with the full signal card as caption
+    assert photos and prop.symbol in photos[0]["multipart"] and "image/png" in photos[0]["multipart"]
+    assert "R:R" in photos[0]["multipart"].encode("latin-1").decode("utf-8", "ignore")
+    assert "reply_markup" not in photos[0]["multipart"]  # no Execute button in signals-only mode
+    assert not [b for b in sent(tg["calls"], "sendMessage") if prop.symbol in b.get("text", "")]  # no duplicate text
 
 
 async def test_no_duplicate_signal_while_one_is_open(rt):  # noqa: F811

@@ -16,7 +16,7 @@ allows a trade only when *every* required agent approves the *exact same* propos
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TradingView Lightweight Charts, Recharts, Motion |
 | Database | PostgreSQL 16 (production) · SQLite (development / tests) |
 | Infra | Docker, Docker Compose, Caddy (automatic HTTPS), GitHub Actions |
-| Tests | 263 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
+| Tests | 271 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
 
 ## What is in the box
 

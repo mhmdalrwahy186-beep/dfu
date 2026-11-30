@@ -31,6 +31,11 @@ HELP = ("🟡 <b>VX Trading</b>\n"
         "/strategies — الاستراتيجيات المفعّلة / active strategies\n"
         "/auto — وضع تلقائي: اختبار أسبوعي وتفعيل الناجحة / auto mode\n"
         "/why — ليش ما وصلت صفقة؟ آخر تحليل وسببه / why no trade\n"
+        "/open — الإشارات المفتوحة ونتيجتها الآن / open signals\n"
+        "/report — تقرير النتائج (آخر 30 يوم) / performance\n"
+        "/balance 10100 — رصيدك لحساب اللوت / sizing balance\n"
+        "/broker XAUUSDm — اسم الرمز عند وسيطك / broker symbol\n"
+        "/sell — تفعيل أو إيقاف صفقات البيع / enable sell signals\n"
         "/signals — وضع «إشارات فقط» / signals-only mode\n"
         "/stop — إيقاف طارئ / emergency stop\n"
         "/resume — استئناف (وضع الإشارات فقط) / resume\n"
@@ -80,6 +85,8 @@ class TelegramBot:
         except (KeyError, ValueError):
             mins = None
         venue = {"mt5": "MT5 DEMO", "signals": "SIGNAL"}.get(info.get("venue"), "PAPER")
+        if not buttons:
+            return self._signal_card(info, buy, size), None
         text = (
             f"🟡 <b>VX Trading</b> — إشارة جديدة / New signal\n\n"
             f"<b>{_e(info['symbol'])}</b>  {'🟢 شراء BUY' if buy else '🔴 بيع SELL'}\n"
@@ -87,27 +94,66 @@ class TelegramBot:
             f"وقف الخسارة SL: <code>{info['stop_loss']:.5g}</code>\n"
             f"جني الأرباح TP: <code>{info['take_profit']:.5g}</code>\n"
             f"الحجم Size: <code>{_e(size)}</code>  ·  {venue}\n"
-            + (f"⏳ تنتهي خلال {mins} دقيقة / expires in {mins} min\n" if mins is not None and buttons else "")
+            + (f"⏳ تنتهي خلال {mins} دقيقة / expires in {mins} min\n" if mins is not None else "")
             + (f"R:R <code>{info['reward_risk']:.2f}</code> · مخاطرة 0.5% من الحساب / 0.5% risk\n" if info.get("reward_risk") else "")
-            + ("\nكل الوكلاء المطلوبين وافقوا. يُعاد فحص السعر عند التنفيذ.\n" if buttons else
-               "\nكل الوكلاء المطلوبين وافقوا. نفّذها بنفسك في تطبيق MT5 إذا قررت ذلك، "
-               "وتأكد أن السعر لم يبتعد كثيرًا عن سعر الدخول.\n")
+            + "\nكل الوكلاء المطلوبين وافقوا. يُعاد فحص السعر عند التنفيذ.\n"
             + "<i>ليست نصيحة مالية ولا ربح مضمون · Not financial advice</i>"
         )
-        if not buttons:
-            return text, None
         pid = info["proposal_id"]
         markup = {"inline_keyboard": [[{"text": "✅ تنفيذ Execute", "callback_data": f"x:{pid}"},
                                        {"text": "❌ تجاهل Dismiss", "callback_data": f"d:{pid}"}]]}
         return text, markup
 
+    def _signal_card(self, info: dict, buy: bool, size: str) -> str:
+        """Signals-only message: everything needed to place the trade by hand on the phone."""
+        from app import strategies as st
+        from app.services import signal_assist
+
+        entry, sl, tp = info["entry"], info["stop_loss"], info["take_profit"]
+        risk_d = abs(entry - sl)
+        limit = entry + 0.25 * risk_d if buy else entry - 0.25 * risk_d
+        name = st.SPECS[info["strategy"]].name if info.get("strategy") in st.SPECS else info.get("strategy", "")
+        risk_usd = info.get("max_risk")
+        rr = info.get("reward_risk")
+        lines = [
+            f"🔔 <b>إشارة {'شراء 🟢 BUY' if buy else 'بيع 🔴 SELL'}</b> — <b>{_e(signal_assist.broker_symbol(info['symbol']))}</b>",
+            "",
+            f"الدخول: <code>{entry:.5g}</code>",
+            f"وقف الخسارة: <code>{sl:.5g}</code>  (يبعد {risk_d:.4g})",
+            f"جني الأرباح: <code>{tp:.5g}</code>  (يبعد {abs(tp - entry):.4g})",
+            f"اللوت: <code>{_e(size)}</code>",
+        ]
+        if risk_usd:
+            lines.append(f"المخاطرة: ~${risk_usd:,.2f}" + (f" · الهدف: ~${risk_usd * rr:,.2f} · R:R {rr:.2f}" if rr else ""))
+        lines.append(f"⛔ لا تدخل إذا تجاوز السعر <code>{limit:.5g}</code> (ابتعد كثيراً عن الدخول)")
+        meta = [f"الاستراتيجية: {_e(name)}"]
+        if info.get("regime"):
+            meta.append(f"حالة السوق: {_e(str(info['regime'])[:60])}")
+        if info.get("approvals"):
+            meta.append(f"وافق {info['approvals']}/{info['approvals']} وكيل")
+        lines += ["", " · ".join(meta),
+                  "📲 نفّذها بنفسك في MT5 إذا قررت. ستصلك تنبيهات المتابعة (+1R، أخبار قوية، النتيجة).",
+                  "<i>ليست نصيحة مالية ولا ربح مضمون</i>"]
+        return "\n".join(lines)
+
     def _authorized(self, chat_id) -> bool:
         return str(chat_id) == str(self.rt.settings.telegram_chat_id)
 
     # ------------------------------------------------------------------ incoming
+    COMMANDS = [("status", "الحالة"), ("why", "ليش ما وصلت صفقة؟"), ("open", "الإشارات المفتوحة"),
+                ("report", "تقرير النتائج"), ("auto", "الوضع التلقائي"), ("validate", "اختبار الاستراتيجيات"),
+                ("strategies", "الاستراتيجيات المفعّلة"), ("sell", "إشارات البيع"), ("balance", "رصيد حساب اللوت"),
+                ("broker", "اسم الرمز عند وسيطك"), ("stop", "إيقاف طارئ"), ("resume", "استئناف"), ("help", "المساعدة")]
+
     async def poll_once(self) -> int:
         if not self.configured:
             return 0
+        if not getattr(self, "_menu_set", False):  # the "/" command menu in the Telegram app
+            try:
+                await self.call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in self.COMMANDS]})
+                self._menu_set = True
+            except Exception:  # noqa: BLE001 - cosmetic; retried on the next poll
+                pass
         st = state.get_state("telegram", {"offset": 0})
         try:
             data = await self.call("getUpdates", {"offset": st.get("offset", 0), "timeout": 20,
@@ -148,7 +194,7 @@ class TelegramBot:
             return
         action, _, pid = str(cq.get("data", "")).partition(":")
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
-        if action in ("a", "r", "u"):
+        if action in ("a", "r", "u", "s"):
             await self._admin_callback(cq, action, pid, chat_id, msg)
             return
         try:
@@ -210,6 +256,21 @@ class TelegramBot:
             await self._auto(chat_id, args)
         elif text in ("/why", "/ليش"):
             await self._reply(chat_id, self.why_text())
+        elif text == "/open":
+            from app.services import signal_assist
+
+            await self._reply(chat_id, await signal_assist.open_text(self.rt))
+        elif text == "/report":
+            from app.services import signal_assist
+
+            days = int(args[0]) if args and args[0].isdigit() and 1 <= int(args[0]) <= 365 else 30
+            await self._reply(chat_id, signal_assist.report_text(days))
+        elif text == "/balance":
+            await self._balance(chat_id, args)
+        elif text == "/broker":
+            await self._broker(chat_id, args)
+        elif text == "/sell":
+            await self._sell(chat_id, args)
 
     # ------------------------------------------------------------------ headless administration
     def _admin_id(self) -> str:
@@ -268,6 +329,8 @@ class TelegramBot:
         auto = auto_validation.applies(self.rt)
         if auto:
             auto_validation.mark_run()
+        if state.risk_config().allow_short:
+            state.set_state("shorts_validation", {"pending": False})  # this run validated both directions
         applied = auto_validation.apply_results(job, f"auto:{self._admin_id()}"[:32]) if auto else None
         lines = ["🧪 <b>نتيجة اختبار الاستراتيجيات</b> (بيانات تاريخية، ليست ضماناً للمستقبل)"]
         buttons = []
@@ -297,6 +360,55 @@ class TelegramBot:
         if buttons:
             body["reply_markup"] = {"inline_keyboard": buttons}
         await self.call("sendMessage", body)
+
+    async def _balance(self, chat_id, args: list[str]) -> None:
+        from app.services import signal_assist
+
+        if not args:
+            bal = signal_assist.prefs()["balance"]
+            await self._reply(chat_id, f"💰 رصيد حساب اللوت: {bal if bal else self.rt.settings.paper_starting_balance}\n"
+                                       "لتغييره: /balance 10100")
+            return
+        try:
+            v = float(args[0].replace(",", ""))
+            signal_assist.set_balance(v, f"telegram:{chat_id}"[:32])
+        except ValueError:
+            await self._reply(chat_id, "⛔ اكتب رقماً بين 50 و 10,000,000، مثل: /balance 10100")
+            return
+        await self._reply(chat_id, f"✅ تم. اللوت سيُحسب على رصيد {v:,.2f}$ بمخاطرة 0.5% لكل صفقة.")
+
+    async def _broker(self, chat_id, args: list[str]) -> None:
+        from app.services import signal_assist
+
+        sym = (self.rt.settings.watchlist or ["XAUUSD"])[0]
+        if not args:
+            await self._reply(chat_id, f"🏷 الرمز في رسائلك: {_e(signal_assist.broker_symbol(sym))}\n"
+                                       "لتغييره لاسم الرمز عند وسيطك: /broker XAUUSDm")
+            return
+        name = "".join(ch for ch in args[0] if ch.isalnum() or ch in "._-#")[:24]
+        if not name:
+            await self._reply(chat_id, "⛔ مثال: /broker XAUUSDm")
+            return
+        signal_assist.set_broker_symbol(sym, name, f"telegram:{chat_id}"[:32])
+        await self._reply(chat_id, f"✅ تم. الإشارات ستظهر باسم <b>{_e(name)}</b> (نفس سعر {_e(sym)}).")
+
+    async def _sell(self, chat_id, args: list[str]) -> None:
+        cfg = state.risk_config()
+        if args and args[0].lower() in ("off", "ايقاف", "إيقاف"):
+            state.update_risk_config({"allow_short": False}, f"telegram:{chat_id}"[:32])
+            state.set_state("shorts_validation", {"pending": False})
+            await self._reply(chat_id, "⏸ أُوقفت إشارات البيع. ستصلك إشارات الشراء فقط.")
+            return
+        if cfg.allow_short:
+            pending = state.get_state("shorts_validation", {}).get("pending", False)
+            await self._reply(chat_id, "🔴 إشارات البيع مفعّلة" + (" (بانتظار انتهاء الاختبار)" if pending else "") + ".\nللإيقاف: /sell off")
+            return
+        await self.call("sendMessage", {"chat_id": chat_id, "parse_mode": "HTML", "text": (
+            "🔴 <b>تفعيل إشارات البيع</b>\n"
+            "• يرسل إشارات بيع عندما يتجه الذهب للهبوط، إضافة لإشارات الشراء.\n"
+            "• يُعاد اختبار الاستراتيجيات على البيع والشراء معاً أولاً، ولا تُرسل أي إشارة بيع قبل نجاح الاختبار.\n"
+            "• في وضع «إشارات فقط» لا تُنفَّذ أي صفقة.\n\nهل توافق؟"),
+            "reply_markup": {"inline_keyboard": [[{"text": "✅ موافق، فعّل البيع", "callback_data": "s:on"}]]}})
 
     async def _auto(self, chat_id, args: list[str]) -> None:
         from app.services import auto_validation
@@ -345,6 +457,25 @@ class TelegramBot:
         from app.services import learning
 
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        if action == "s":
+            state.update_risk_config({"allow_short": True}, who)
+            state.set_state("shorts_validation", {"pending": True})
+            await self.call("answerCallbackQuery", {"callback_query_id": cq["id"], "text": "OK"})
+            if msg.get("message_id"):
+                try:
+                    await self.call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg["message_id"],
+                                                              "reply_markup": {"inline_keyboard": []}})
+                except Exception:  # noqa: BLE001
+                    pass
+            await self._reply(chat_id, "🔴 تم تفعيل البيع. سأعيد اختبار الاستراتيجيات الآن على البيع والشراء؛ "
+                                       "إشارات البيع تبدأ فقط بعد نجاح الاختبار.")
+            from app.services import auto_validation
+
+            if auto_validation.applies(self.rt):
+                await self.run_auto_validation(chat_id)
+            else:
+                await self._validate(chat_id, [])
+            return
         if action == "u":
             from app.services import auto_validation
 

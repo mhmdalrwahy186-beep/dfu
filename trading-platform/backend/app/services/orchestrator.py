@@ -154,7 +154,9 @@ class Orchestrator:
             cfg = state.risk_config()
             for sym in symbols or self.rt.settings.watchlist:
                 try:
-                    results[sym] = await self._scan_symbol(sym, strat_status, cfg.allow_short)
+                    # sell signals start only after a validation run that included them
+                    shorts = cfg.allow_short and not state.get_state("shorts_validation", {}).get("pending", False)
+                    results[sym] = await self._scan_symbol(sym, strat_status, shorts)
                 except Exception as exc:
                     log.exception("scan failed for %s", sym)
                     results[sym] = {"error": f"{type(exc).__name__}: {exc}"}

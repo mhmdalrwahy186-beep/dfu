@@ -75,6 +75,11 @@ class ExecutionRouter:
             # A symbol with a still-open signal counts as pending, so the same pair is not signalled twice.
             base = (self.rt.mt5.portfolio(s, correlations) if self.rt.mt5_store.account
                     else portfolio_state(s, get_paper_account(s, self.rt.settings.paper_starting_balance), prices, correlations))
+            from app.services import signal_assist
+
+            bal = signal_assist.prefs()["balance"]
+            if bal:  # owner-set sizing balance (/balance) - their real broker balance
+                base.equity = base.cash = base.equity_peak = base.day_start_equity = bal
             base.open_positions = []
             base.pending_symbols = sorted(set(base.pending_symbols) | set(shadow.open_signal_symbols()))
             return base
@@ -112,15 +117,29 @@ class ExecutionRouter:
             info = {"proposal_id": p.id, "symbol": p.symbol, "direction": p.direction, "entry": p.entry_price,
                     "stop_loss": p.stop_loss, "take_profit": p.take_profit, "quantity": p.quantity,
                     "reward_risk": p.reward_risk, "max_risk": p.max_risk, "strategy": p.strategy,
-                    "venue": "signals", "lots_from_mt5": bool(self.rt.mt5_store.symbols.get(p.symbol))}
+                    "venue": "signals", "lots_from_mt5": bool(self.rt.mt5_store.symbols.get(p.symbol)),
+                    "account_equity": p.account_equity, "regime": (p.context_summary or {}).get("regime"),
+                    "approvals": len(p.required_agents or [])}
             shadow.record_signal(p)
         bus.publish("signal.sent", info)
         tg_text, _ = self.rt.telegram.signal_message(info, buttons=False)
+        photo = None
+        try:
+            import asyncio
+
+            from app.services import signal_assist
+
+            candles = await self.rt.market.get_candles(symbol, "1h", 120)
+            side = "BUY" if info["direction"] == "long" else "SELL"
+            photo = await asyncio.to_thread(signal_assist.render_chart, candles, info,
+                                            f"{signal_assist.broker_symbol(symbol)}  {side}  (1h)")
+        except Exception:  # noqa: BLE001 - the chart is a bonus; the signal is sent regardless
+            photo = None
         await self.rt.notifier.notify(
             "opportunity", f"Signal: {symbol} {'BUY' if info['direction'] == 'long' else 'SELL'}",
             f"Entry {info['entry']:.5g}, SL {info['stop_loss']:.5g}, TP {info['take_profit']:.5g}, "
             f"R:R {info['reward_risk']:.2f}. Signals-only mode: place the trade yourself if you choose to.",
-            telegram_text=tg_text)
+            telegram_text=tg_text, telegram_photo=photo)
         return {"executed": False, "signaled": True, **info}
 
     async def confirm(self, proposal_id: str, user_id: str) -> dict:

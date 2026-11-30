@@ -8,6 +8,7 @@ psycopg[binary]==3.3.9
 httpx==0.28.1
 websockets==17.4
 numpy==2.5.5
+matplotlib==3.10.9
 bcrypt==5.0.0
 pyjwt==2.15.1
 pyotp==2.12.2

@@ -38,7 +38,7 @@ SPECS: dict[str, StrategySpec] = {
         {"adx_min": 20.0, "sl_atr": 2.0, "tp_atr": 5.0}, {"adx_min": [18.0, 20.0, 25.0], "tp_atr": [4.5, 5.0, 6.0]}),
     "momentum": StrategySpec(
         "momentum", "Volume-Confirmed Momentum",
-        "Rate-of-change momentum with RSI 55-72 and above-average volume.",
+        "Rate-of-change momentum with RSI 55-72 and above-average volume (volume filter skipped when the data has none).",
         {"roc_min": 3.0, "vol_ratio": 1.5, "sl_atr": 1.8, "tp_atr": 4.5}, {"roc_min": [2.0, 3.0, 4.0], "vol_ratio": [1.3, 1.5, 2.0]}),
     "mean_reversion": StrategySpec(
         "mean_reversion", "Bollinger Mean Reversion",
@@ -46,7 +46,7 @@ SPECS: dict[str, StrategySpec] = {
         {"rsi_max": 30.0, "adx_max": 20.0, "sl_atr": 1.5, "tp_atr": 3.5}, {"rsi_max": [25.0, 30.0, 35.0]}),
     "breakout": StrategySpec(
         "breakout", "Donchian Breakout",
-        "Close above the prior 20-bar high with volume expansion.",
+        "Close above the prior 20-bar high with volume expansion (volume filter skipped when the data has none).",
         {"lookback": 20, "vol_ratio": 1.8, "sl_atr": 2.0, "tp_atr": 5.0}, {"lookback": [20, 30, 55], "vol_ratio": [1.5, 1.8, 2.2]}),
     "trend_pullback": StrategySpec(
         "trend_pullback", "Trend Pullback (gold)",
@@ -101,6 +101,10 @@ def precompute(candles) -> Precomputed:
     prev_avg[0] = np.nan
     with np.errstate(divide="ignore", invalid="ignore"):
         vr = np.where(prev_avg > 0, v / prev_avg, np.nan)
+        if len(v) and not np.any(v > 0):
+            # The data source reports no volume at all (e.g. spot gold from a forex data API): the volume
+            # filter cannot be evaluated, so it is neutral. Validation decides whether the strategy still works.
+            vr = np.full_like(c, np.inf)
         roc = np.full_like(c, np.nan)
         roc[10:] = (c[10:] / c[:-10] - 1) * 100
     hour = np.array([cd.open_time.hour for cd in candles], dtype=int)

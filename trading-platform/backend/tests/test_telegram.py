@@ -25,7 +25,10 @@ def tg(rt, monkeypatch):  # noqa: F811
 
         def handler(request):
             method = request.url.path.rsplit("/", 1)[-1]
-            body = json.loads(request.content or b"{}")
+            if request.headers.get("content-type", "").startswith("multipart/"):
+                body = {"multipart": request.content.decode("latin-1")}
+            else:
+                body = json.loads(request.content or b"{}")
             calls.append((method, body))
             if method == "getUpdates":
                 res, updates["result"] = updates["result"], []
