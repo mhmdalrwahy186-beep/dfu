@@ -189,9 +189,11 @@ async def press(b, data, uid=2):
 
 async def test_signals_command_and_help(bot):
     await say(bot, "/help")
-    assert "/validate" in sent(bot["calls"], "sendMessage")[-1]["text"]
+    help_msg = sent(bot["calls"], "sendMessage")[-1]
+    assert "/validate" in help_msg["text"] and "/gold" in help_msg["text"] and help_msg["reply_markup"]["inline_keyboard"]
     await say(bot, "/signals", 2)
-    assert state.get_state("execution")["venue"] == "signals"
+    assert "لا توجد إشارات مفتوحة" in sent(bot["calls"], "sendMessage")[-1]["text"]
+    state.set_state("execution", {"venue": "signals", "mode": "manual"})
     await say(bot, "/status", 3)
     assert "إشارات مفتوحة" in sent(bot["calls"], "sendMessage")[-1]["text"]
 

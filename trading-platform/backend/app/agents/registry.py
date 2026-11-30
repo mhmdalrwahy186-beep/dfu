@@ -21,13 +21,14 @@ from app.agents.market_agents import (
     VolumeLiquidityAgent,
 )
 from app.agents.ops_agents import ExecutionAgent, LearningAgent, MasterConsensusAgent, ShadowTradingAgent
+from app.agents.smc_agent import SmartMoneyAgent
 
 ALL_AGENTS: list[BaseAgent] = [
     MarketScannerAgent(), TechnicalAnalysisAgent(), FundamentalAgent(), XIntelligenceAgent(),
     NewsIntelligenceAgent(), FactCheckAgent(), SentimentAgent(), OnChainAgent(), VolumeLiquidityAgent(),
     MarketRegimeAgent(), EconomicCalendarAgent(), MarketImpactAgent(), ManipulationDetectionAgent(),
     QuantStrategyAgent(), RiskManagementAgent(), CriticalReviewAgent(), MasterConsensusAgent(),
-    ExecutionAgent(), ShadowTradingAgent(), LearningAgent(),
+    ExecutionAgent(), ShadowTradingAgent(), LearningAgent(), SmartMoneyAgent(),
 ]
 AGENTS: dict[str, BaseAgent] = {a.agent_id: a for a in ALL_AGENTS}
 VOTING_AGENTS = [a.agent_id for a in ALL_AGENTS if a.voting]
@@ -44,14 +45,14 @@ DEFAULT_POLICIES: dict[str, dict[str, str]] = {
         "01": "required", "02": "required", "03": "required_if_configured", "04": "required_if_configured",
         "05": "required_if_configured", "06": "required", "07": "required", "08": "required_if_configured",
         "09": "required", "10": "required", "11": "required", "12": "required", "13": "required",
-        "14": "required", "15": "required", "16": "required",
+        "14": "required", "15": "required", "16": "required", "21": "required",
     },
     # Non-crypto: no on-chain data; sentiment is derived from news/X, so agent 07 follows the news integration.
     "forex": {
         "01": "required", "02": "required", "03": "required_if_configured", "04": "required_if_configured",
         "05": "required_if_configured", "06": "required", "07": "required_if_configured", "08": "not_applicable",
         "09": "required", "10": "required", "11": "required", "12": "required", "13": "required",
-        "14": "required", "15": "required", "16": "required",
+        "14": "required", "15": "required", "16": "required", "21": "required",
     },
 }
 DEFAULT_POLICIES["stocks"] = dict(DEFAULT_POLICIES["forex"])

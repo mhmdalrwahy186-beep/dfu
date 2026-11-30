@@ -30,7 +30,16 @@ ALERTS = "signal_alerts"
 
 # ------------------------------------------------------------------ owner preferences
 def prefs() -> dict:
-    return {"balance": None, "broker_symbols": {}, **state.get_state(PREFS, {})}
+    return {"balance": None, "broker_symbols": {}, "lang": "ar", **state.get_state(PREFS, {})}
+
+
+def set_pref(key: str, value, by: str) -> dict:
+    if key not in ("lang",):
+        raise ValueError("unknown preference")
+    new = {**prefs(), key: value}
+    state.set_state(PREFS, new)
+    state.audit("signals.pref", by, details={key: value})
+    return new
 
 
 def set_balance(value: float, by: str) -> dict:
@@ -149,13 +158,19 @@ def render_chart(candles, info: dict, title: str) -> bytes | None:
                            abs(info["take_profit"] - info["entry"]), color="#16c784", alpha=0.14))
     ax.add_patch(Rectangle((n - 0.5, min(info["entry"], info["stop_loss"])), 12,
                            abs(info["stop_loss"] - info["entry"]), color="#ea3943", alpha=0.14))
-    for price, label, col in ((info["take_profit"], "TP", "#16c784"), (info["entry"], "ENTRY", "#f5b301"),
-                              (info["stop_loss"], "SL", "#ea3943")):
+    from app.services.signal_format import levels as _levels
+
+    lv = _levels(info["entry"], info["stop_loss"], info["take_profit"], info.get("direction", "long"))
+    ax.add_patch(Rectangle((n - 0.5, min(lv["zone_low"], lv["zone_high"])), 12, abs(lv["zone_high"] - lv["zone_low"]),
+                           color="#f5b301", alpha=0.22))
+    marks = [(lv["tp3"], "TP3", "#7fe3b8"), (lv["tp2"], "TP2", "#16c784"), (lv["tp1"], "TP1", "#16c784"),
+             (info["entry"], "ENTRY", "#f5b301"), (info["stop_loss"], "SL", "#ea3943")]
+    for price, label, col in marks:
         ax.axhline(price, color=col, linewidth=1.1, linestyle="--", alpha=0.9)
         ax.text(n + 11.3, price, f"{label} {price:.5g}", color=col, va="center", ha="right", fontsize=9, fontweight="bold",
                 bbox={"facecolor": bg, "edgecolor": col, "boxstyle": "round,pad=0.25", "linewidth": 0.8})
-    lo = min(min(c.low for c in cs), info["stop_loss"], info["take_profit"])
-    hi = max(max(c.high for c in cs), info["stop_loss"], info["take_profit"])
+    lo = min(min(c.low for c in cs), info["stop_loss"], lv["tp3"])
+    hi = max(max(c.high for c in cs), info["stop_loss"], lv["tp3"])
     pad = (hi - lo) * 0.06
     ax.set_ylim(lo - pad, hi + pad)
     ax.set_xlim(-1, n + 11.5)
@@ -212,13 +227,39 @@ def _currencies(symbol: str) -> set[str]:
     return out or {"USD"}
 
 
+async def _tp3_watch(rt, done: dict, sent: list[str]) -> None:
+    """After TP2 (the validated target) the signal is closed as a win; keep watching 72 h for the TP3 extension."""
+    from app.services.signal_format import levels
+
+    since = datetime.now(UTC) - timedelta(hours=72)
+    with session_scope() as s:
+        rows = list(s.scalars(select(ShadowTrade).where(ShadowTrade.kind == "signal", ShadowTrade.status == "win",
+                                                        ShadowTrade.exit_time >= since)))
+        s.expunge_all()
+    for t in rows:
+        if f"tp3:{t.id}" in done:
+            continue
+        lv = levels(t.entry_price, t.stop_loss, t.take_profit, t.direction)
+        try:
+            price = (await rt.market.provider.get_ticker(t.symbol)).last
+        except Exception:  # noqa: BLE001
+            continue
+        if (t.direction == "long" and price >= lv["tp3"]) or (t.direction == "short" and price <= lv["tp3"]):
+            await rt.notifier.notify("take_profit", f"{t.symbol}: TP3 extension reached", f"price {price:.5g}",
+                                     telegram_text=(f"🚀 <b>{broker_symbol(t.symbol)}</b>: وصل السعر <b>الهدف 3 (TP3)</b> "
+                                                    f"<code>{lv['tp3']:.5g}</code> بعد الهدف 2.\n<i>امتداد غير مختبر تاريخياً</i>"))
+            _mark(f"tp3:{t.id}")
+            sent.append(f"tp3:{t.id}")
+
+
 async def management_alerts(rt) -> list[str]:
-    """Check open signals and send break-even / news alerts. Returns the alert keys sent (for tests/logs)."""
+    """Open-signal lifecycle: TP1, invalidation, high-impact news, TP3. Returns the alert keys sent."""
     sent: list[str] = []
+    done = _alerted()
+    await _tp3_watch(rt, done, sent)
     rows = open_signals()
     if not rows:
         return sent
-    done = _alerted()
     from app.intel.calendar import CalendarEngine
 
     now = datetime.now(UTC)
@@ -226,23 +267,45 @@ async def management_alerts(rt) -> list[str]:
     for t in rows:
         side = "شراء BUY" if t.direction == "long" else "بيع SELL"
         bsym = broker_symbol(t.symbol)
-        # break-even suggestion at +1R
-        if f"be:{t.id}" not in done:
+        try:
+            ticker = await rt.market.provider.get_ticker(t.symbol)
+            price = ticker.last
+        except Exception:  # noqa: BLE001 - no price, no price-based alert (never guess)
+            price = None
+        r = r_now(t, price) if price is not None else None
+        # TP1 (= +1R): partial profit and move the stop to break-even
+        if r is not None and r >= 1.0 and f"be:{t.id}" not in done:
+            await rt.notifier.notify(
+                "take_profit", f"{t.symbol}: TP1 (+1R) reached - consider moving SL to entry",
+                f"Price {price:.5g}, entry {t.entry_price:.5g}.",
+                telegram_text=(f"🎯 <b>{bsym}</b> {side}: وصلت <b>الهدف 1 (TP1)</b> = +{r:.1f}R\n"
+                               f"السعر الحالي <code>{price:.5g}</code>\n"
+                               f"💡 اقتراح: اجنِ جزءاً من الربح وحرّك وقف الخسارة إلى سعر الدخول <code>{t.entry_price:.5g}</code> "
+                               f"(تعادل) لتحمي الصفقة.\n<i>اقتراح إدارة صفقة، ليس نصيحة مالية</i>"))
+            _mark(f"be:{t.id}")
+            sent.append(f"be:{t.id}")
+        # invalidation: a fresh change of character against the trade before TP1
+        if f"be:{t.id}" not in done and f"inv:{t.id}" not in done and (r is None or r < 1.0):
             try:
-                ticker = await rt.market.provider.get_ticker(t.symbol)
-                r = r_now(t, ticker.last)
-            except Exception:  # noqa: BLE001 - no price, no alert (never guess)
-                r = None
-            if r is not None and r >= 1.0:
+                from app.agents.smc_agent import analyze_smc
+
+                h1 = [c for c in await rt.market.get_candles(t.symbol, "1h", 300) if c.closed]
+                dt = t.decision_time if t.decision_time.tzinfo else t.decision_time.replace(tzinfo=UTC)
+                smc = analyze_smc(h1)
+                n = len(h1[-150:])
+                against = "CHoCH_down" if t.direction == "long" else "CHoCH_up"
+                hit = [i for i, k in smc.events if k == against and h1[-150:][i].open_time >= dt]
+            except Exception:  # noqa: BLE001
+                hit, n = [], 0
+            if hit and n:
                 await rt.notifier.notify(
-                    "take_profit", f"{t.symbol}: +1R - consider moving SL to entry",
-                    f"Price {ticker.last:.5g}, entry {t.entry_price:.5g}.",
-                    telegram_text=(f"📈 <b>{bsym}</b> {side}: الصفقة وصلت <b>+{r:.1f}R</b>\n"
-                                   f"السعر الحالي <code>{ticker.last:.5g}</code>\n"
-                                   f"💡 اقتراح: حرّك وقف الخسارة إلى سعر الدخول <code>{t.entry_price:.5g}</code> "
-                                   f"(تعادل) لتحمي الصفقة من الخسارة.\n<i>اقتراح إدارة صفقة، ليس نصيحة مالية</i>"))
-                _mark(f"be:{t.id}")
-                sent.append(f"be:{t.id}")
+                    "stop_loss", f"{t.symbol}: setup invalidated (structure turned against the trade)", "CHoCH",
+                    telegram_text=(f"⚠️ <b>{bsym}</b> {side}: <b>الإعداد لم يعد صالحاً</b>\n"
+                                   f"تغيّر هيكل السوق على الساعة ضد الصفقة (CHoCH)"
+                                   + (f"، والصفقة الآن {r:+.2f}R" if r is not None else "") + ".\n"
+                                   "💡 فكّر في الخروج أو تقليل المخاطرة. إذا لم تدخل بعد: لا تدخل."))
+                _mark(f"inv:{t.id}")
+                sent.append(f"inv:{t.id}")
         # high-impact news within 30 minutes
         for e in events:
             at = e.scheduled_at if e.scheduled_at.tzinfo else e.scheduled_at.replace(tzinfo=UTC)

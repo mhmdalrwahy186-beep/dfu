@@ -32,8 +32,10 @@ async def test_balance_and_broker_symbol_shape_the_signal(tg):  # noqa: F811
     assert pf.equity == 20000 and pf.cash == 20000
     prop = await send_signal(tg)
     assert prop.account_equity == 20000
-    cap = sent(tg["calls"], "sendPhoto")[0]["multipart"].encode("latin-1").decode("utf-8", "ignore")
-    assert "BTCUSDm" in cap and "لا تدخل إذا تجاوز السعر" in cap
+    from tests.test_telegram import texts
+
+    card = [x for x in texts(tg["calls"]) if "BTCUSDm" in x]
+    assert card and "منطقة الدخول" in card[0]
 
 
 async def test_break_even_and_news_alerts_sent_once(tg, monkeypatch):  # noqa: F811

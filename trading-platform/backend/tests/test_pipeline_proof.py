@@ -17,7 +17,7 @@ from app.seed import seed
 from app.services import state
 from tests.stubs import StubProvider
 
-REQUIRED_DEFAULT = ["01", "02", "06", "07", "09", "10", "11", "12", "13", "14", "15", "16"]
+REQUIRED_DEFAULT = ["01", "02", "06", "07", "09", "10", "11", "12", "13", "14", "15", "16", "21"]
 
 
 @pytest.fixture

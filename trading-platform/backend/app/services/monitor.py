@@ -165,7 +165,7 @@ class Monitor:
             if r["kind"] != "signal":
                 continue
             side = "BUY" if r["direction"] == "long" else "SELL"
-            icon, ar = {"win": ("🎯", "وصلت جني الأرباح"), "loss": ("❌", "ضربت وقف الخسارة")}.get(r["status"], ("⌛", "انتهت مدتها"))
+            icon, ar = {"win": ("🎯🎯", "وصلت الهدف 2 (TP2) — الهدف الرئيسي"), "loss": ("❌", "ضربت وقف الخسارة")}.get(r["status"], ("⌛", "انتهت مدتها"))
             rtxt = f"{r['r']:+.2f}R" if r["r"] is not None else ""
             text = (f"{icon} <b>VX Trading</b> — نتيجة إشارة / signal result\n<b>{r['symbol']}</b> {side}: {ar} "
                     f"({r['status']}) {rtxt}\nالدخول {r['entry']:.5g} ← الخروج {r['exit']:.5g}\n<i>نتيجة افتراضية بسعر الإشارة</i>")

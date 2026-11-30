@@ -144,6 +144,9 @@ class Orchestrator:
         if state.kill_switch_active():
             self.last_scan = {"at": datetime.now(UTC).isoformat(), "skipped": "kill switch active"}
             return self.last_scan
+        if state.get_state("signals_pause", {}).get("paused"):
+            self.last_scan = {"at": datetime.now(UTC).isoformat(), "skipped": "paused by owner (/pause)"}
+            return self.last_scan
         if not self.rt.market.provider.is_market_open():
             self.last_scan = {"at": datetime.now(UTC).isoformat(), "skipped": "market closed"}
             return self.last_scan

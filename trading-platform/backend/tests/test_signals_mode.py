@@ -34,11 +34,16 @@ async def test_signal_is_notified_and_nothing_is_executed(tg):  # noqa: F811
         rows = list(s.scalars(select(ShadowTrade).where(ShadowTrade.proposal_id == prop.id)))
         assert [r.kind for r in rows] == ["signal"] and rows[0].status == "open"
     assert count(Order) == 0 and count(Position) == 0 and count(BridgeCommand) == 0
-    photos = sent(tg["calls"], "sendPhoto")  # chart with the full signal card as caption
-    assert photos and prop.symbol in photos[0]["multipart"] and "image/png" in photos[0]["multipart"]
-    assert "R:R" in photos[0]["multipart"].encode("latin-1").decode("utf-8", "ignore")
-    assert "reply_markup" not in photos[0]["multipart"]  # no Execute button in signals-only mode
-    assert not [b for b in sent(tg["calls"], "sendMessage") if prop.symbol in b.get("text", "")]  # no duplicate text
+    photos = sent(tg["calls"], "sendPhoto")  # chart image, then the full card as a message
+    assert photos and "image/png" in photos[0]["multipart"]
+    from tests.test_telegram import texts
+
+    cards = [x for x in texts(tg["calls"]) if prop.symbol in x]
+    assert len(cards) == 1 and "inline_keyboard" not in str(tg["calls"])  # no Execute button in signals-only mode
+    text = cards[0]
+    for part in ("منطقة الدخول", "الهدف 1", "الهدف 2", "الهدف 3", "العائد للمخاطرة", "تحقق الوكلاء", "سبب الصفقة",
+                 "✅ إدارة المخاطر", "✅ تحليل الأموال الذكية"):
+        assert part in text, part
 
 
 async def test_no_duplicate_signal_while_one_is_open(rt):  # noqa: F811

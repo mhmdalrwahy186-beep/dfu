@@ -105,45 +105,24 @@ class TelegramBot:
         return text, markup
 
     def _signal_card(self, info: dict, buy: bool, size: str) -> str:
-        """Signals-only message: everything needed to place the trade by hand on the phone."""
-        from app import strategies as st
-        from app.services import signal_assist
+        """Signals-only message: the professional card (entry zone, TP1-3, score, agent checklist, reason)."""
+        from app.services import signal_assist, signal_format
 
-        entry, sl, tp = info["entry"], info["stop_loss"], info["take_profit"]
-        risk_d = abs(entry - sl)
-        limit = entry + 0.25 * risk_d if buy else entry - 0.25 * risk_d
-        name = st.SPECS[info["strategy"]].name if info.get("strategy") in st.SPECS else info.get("strategy", "")
-        risk_usd = info.get("max_risk")
-        rr = info.get("reward_risk")
-        lines = [
-            f"🔔 <b>إشارة {'شراء 🟢 BUY' if buy else 'بيع 🔴 SELL'}</b> — <b>{_e(signal_assist.broker_symbol(info['symbol']))}</b>",
-            "",
-            f"الدخول: <code>{entry:.5g}</code>",
-            f"وقف الخسارة: <code>{sl:.5g}</code>  (يبعد {risk_d:.4g})",
-            f"جني الأرباح: <code>{tp:.5g}</code>  (يبعد {abs(tp - entry):.4g})",
-            f"اللوت: <code>{_e(size)}</code>",
-        ]
-        if risk_usd:
-            lines.append(f"المخاطرة: ~${risk_usd:,.2f}" + (f" · الهدف: ~${risk_usd * rr:,.2f} · R:R {rr:.2f}" if rr else ""))
-        lines.append(f"⛔ لا تدخل إذا تجاوز السعر <code>{limit:.5g}</code> (ابتعد كثيراً عن الدخول)")
-        meta = [f"الاستراتيجية: {_e(name)}"]
-        if info.get("regime"):
-            meta.append(f"حالة السوق: {_e(str(info['regime'])[:60])}")
-        if info.get("approvals"):
-            meta.append(f"وافق {info['approvals']}/{info['approvals']} وكيل")
-        lines += ["", " · ".join(meta),
-                  "📲 نفّذها بنفسك في MT5 إذا قررت. ستصلك تنبيهات المتابعة (+1R، أخبار قوية، النتيجة).",
-                  "<i>ليست نصيحة مالية ولا ربح مضمون</i>"]
-        return "\n".join(lines)
+        sig = signal_format.build(info["proposal_id"], size, signal_assist.broker_symbol(info["symbol"]))
+        return signal_format.card(sig, signal_assist.prefs().get("lang", "ar"))
 
     def _authorized(self, chat_id) -> bool:
         return str(chat_id) == str(self.rt.settings.telegram_chat_id)
 
     # ------------------------------------------------------------------ incoming
-    COMMANDS = [("status", "الحالة"), ("why", "ليش ما وصلت صفقة؟"), ("open", "الإشارات المفتوحة"),
-                ("report", "تقرير النتائج"), ("auto", "الوضع التلقائي"), ("validate", "اختبار الاستراتيجيات"),
-                ("strategies", "الاستراتيجيات المفعّلة"), ("sell", "إشارات البيع"), ("balance", "رصيد حساب اللوت"),
-                ("broker", "اسم الرمز عند وسيطك"), ("stop", "إيقاف طارئ"), ("resume", "استئناف"), ("help", "المساعدة")]
+    COMMANDS = [("start", "القائمة الرئيسية"), ("market", "نظرة على السوق"), ("gold", "تحليل الذهب"),
+                ("scan", "فحص الأسواق الآن"), ("signals", "الإشارات النشطة"), ("agents", "قرارات الوكلاء"),
+                ("performance", "الأداء"), ("history", "الإشارات السابقة"), ("why", "ليش ما في صفقة؟"),
+                ("news", "الأخبار والأحداث"), ("risk", "إعدادات المخاطرة"), ("settings", "الإعدادات"),
+                ("btc", "تحليل البيتكوين"), ("forex", "تحليل اليورو/دولار"), ("pause", "إيقاف الإشارات مؤقتاً"),
+                ("resume", "استئناف"), ("status", "حالة النظام"), ("auto", "الوضع التلقائي"),
+                ("validate", "اختبار الاستراتيجيات"), ("sell", "إشارات البيع"), ("stop", "إيقاف طارئ"),
+                ("help", "المساعدة")]
 
     async def poll_once(self) -> int:
         if not self.configured:
@@ -194,6 +173,9 @@ class TelegramBot:
             return
         action, _, pid = str(cq.get("data", "")).partition(":")
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        if action in ("m", "k", "g"):
+            await self._ui_callback(cq, action, pid, chat_id)
+            return
         if action in ("a", "r", "u", "s"):
             await self._admin_callback(cq, action, pid, chat_id, msg)
             return
@@ -231,9 +213,9 @@ class TelegramBot:
             if text.startswith("/"):
                 await self._reply(chat_id, f"Not authorized. Your chat id is <code>{_e(chat_id)}</code>.")
             return
-        if text in ("/start", "/help"):
-            await self._reply(chat_id, HELP)
-        elif text == "/status":
+        if await self._ui_command(chat_id, text, args):
+            return
+        if text == "/status":
             await self._reply(chat_id, self.status_text())
         elif text == "/stop":
             from app.services.monitor import activate_kill_switch
@@ -242,12 +224,13 @@ class TelegramBot:
             await self._reply(chat_id, "🛑 تم الإيقاف الطارئ. لا إشارات ولا صفقات جديدة.\n"
                                        "للاستئناف: /resume في وضع «إشارات فقط»، وإلا من لوحة التحكم (مشرف).")
         elif text == "/resume":
-            await self._resume_prompt(chat_id)
-        elif text == "/signals":
-            from app.execution.router import set_execution_settings
+            from app.services import telegram_ui as ui
 
-            set_execution_settings("signals", "manual", self.rt.settings, self._admin_id())
-            await self._reply(chat_id, "🔔 تم التحويل إلى وضع «إشارات فقط». لن تُفتح أي صفقة؛ تصلك الإشارات هنا.")
+            if ui.paused():
+                ui.set_paused(False, f"telegram:{chat_id}"[:32])
+                await self._reply(chat_id, ui.L("▶️ تم استئناف الإشارات.", "▶️ Signals resumed."))
+            if state.kill_switch().get("active") or not ui.paused():
+                await self._resume_prompt(chat_id)
         elif text == "/strategies":
             await self._reply(chat_id, self.strategies_text())
         elif text == "/validate":
@@ -256,11 +239,11 @@ class TelegramBot:
             await self._auto(chat_id, args)
         elif text in ("/why", "/ليش"):
             await self._reply(chat_id, self.why_text())
-        elif text == "/open":
+        elif text in ("/open", "/signals"):
             from app.services import signal_assist
 
             await self._reply(chat_id, await signal_assist.open_text(self.rt))
-        elif text == "/report":
+        elif text in ("/report", "/performance"):
             from app.services import signal_assist
 
             days = int(args[0]) if args and args[0].isdigit() and 1 <= int(args[0]) <= 365 else 30
@@ -271,6 +254,93 @@ class TelegramBot:
             await self._broker(chat_id, args)
         elif text == "/sell":
             await self._sell(chat_id, args)
+
+    async def _send(self, chat_id, text: str, markup: dict | None = None) -> None:
+        body = {"chat_id": chat_id, "text": text[:4096], "parse_mode": "HTML", "disable_web_page_preview": True}
+        if markup:
+            body["reply_markup"] = markup
+        await self.call("sendMessage", body)
+
+    async def _ui_command(self, chat_id, text: str, args: list[str]) -> bool:
+        """Menu-style commands (see app/services/telegram_ui.py). Returns True when handled."""
+        from app.services import telegram_ui as ui
+
+        if text == "/start":
+            await self._send(chat_id, ui.start_text(self.rt), ui.main_menu())
+        elif text == "/help":
+            await self._send(chat_id, ui.help_text(), ui.main_menu())
+        elif text in ("/gold", "/btc", "/forex"):
+            sym = ui.ANALYSIS[text[1:]]
+            if text == "/gold":
+                sym = next((w for w in self.rt.settings.watchlist if w.upper().startswith("XAU")), sym)
+            await self._send(chat_id, ui.L("⏳ جاري التحليل...", "⏳ Analysing..."))
+            await self._send(chat_id, await ui.analysis_text(self.rt, args[0].upper() if args else sym))
+        elif text == "/market":
+            for sym in self.rt.settings.watchlist[:3]:
+                await self._send(chat_id, await ui.analysis_text(self.rt, sym))
+        elif text == "/scan":
+            await self._send(chat_id, ui.L("⏳ جاري الفحص...", "⏳ Scanning..."))
+            await self._send(chat_id, await ui.scan_text(self.rt))
+        elif text == "/agents":
+            await self._send(chat_id, ui.agents_text())
+        elif text == "/history":
+            await self._send(chat_id, ui.history_text())
+        elif text == "/news":
+            await self._send(chat_id, ui.news_text())
+        elif text == "/risk":
+            await self._send(chat_id, *ui.risk_view())
+        elif text == "/settings":
+            await self._send(chat_id, *ui.settings_view(self.rt))
+        elif text == "/pause":
+            ui.set_paused(True, f"telegram:{chat_id}"[:32])
+            await self._send(chat_id, ui.L("⏸ أُوقفت الإشارات الجديدة مؤقتاً. الإشارات المفتوحة تبقى تحت المتابعة. للاستئناف: /resume",
+                                           "⏸ New signals paused. Open signals are still monitored. Resume: /resume"))
+        else:
+            return False
+        return True
+
+    async def _ui_callback(self, cq: dict, action: str, data: str, chat_id) -> None:
+        from app.services import auto_validation, signal_assist
+        from app.services import telegram_ui as ui
+
+        who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        await self.call("answerCallbackQuery", {"callback_query_id": cq["id"]})
+        if action == "m":  # main-menu button -> same as the command
+            cmd = "/" + data
+            if cmd == "/performance":
+                await self._send(chat_id, ui.performance_text())
+            elif cmd == "/why":
+                await self._send(chat_id, self.why_text())
+            elif cmd == "/signals":
+                await self._send(chat_id, await signal_assist.open_text(self.rt))
+            else:
+                await self._ui_command(chat_id, cmd, [])
+        elif action == "k":  # risk option
+            key, _, val = data.partition(":")
+            try:
+                msg = ui.apply_risk(key, float(val), who)
+            except ValueError as exc:
+                msg = f"⛔ {_e(exc)}"
+            await self._send(chat_id, msg)
+            await self._send(chat_id, *ui.risk_view())
+        elif action == "g":  # settings toggles
+            if data == "lang":
+                signal_assist.set_pref("lang", "ar" if signal_assist.prefs().get("lang") == "en" else "en", who)
+            elif data == "auto":
+                if auto_validation.settings()["enabled"]:
+                    auto_validation.disable(who)
+                else:
+                    await self._auto(chat_id, [])  # asks for the explicit approval button
+                    return
+            elif data == "sell":
+                if state.risk_config().allow_short:
+                    await self._sell(chat_id, ["off"])
+                else:
+                    await self._sell(chat_id, [])  # asks for the explicit approval button
+                    return
+            elif data == "pause":
+                ui.set_paused(not ui.paused(), who)
+            await self._send(chat_id, *ui.settings_view(self.rt))
 
     # ------------------------------------------------------------------ headless administration
     def _admin_id(self) -> str:

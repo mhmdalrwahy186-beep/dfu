@@ -43,6 +43,19 @@ def sent(calls, method):
     return [b for m, b in calls if m == method]
 
 
+def texts(calls) -> list[str]:
+    """Every text the user sees: messages and photo captions (decoded from multipart)."""
+    out = []
+    for m, b in calls:
+        if m == "sendMessage":
+            out.append(b.get("text", ""))
+        elif m == "sendPhoto" and "multipart" in b:
+            raw = b["multipart"].encode("latin-1").decode("utf-8", "ignore")
+            if 'name="caption"' in raw:
+                out.append(raw.split('name="caption"', 1)[1].split("\r\n--", 1)[0])
+    return out
+
+
 async def pending_signal(t):
     prop, ctx = await build(t["rt"])
     res = await t["rt"].orchestrator.evaluate(prop, ctx)
