@@ -20,6 +20,7 @@ ask()  { local v; read -r -p "$1" v </dev/tty; printf '%s' "$v"; }
 asks() { local v; read -r -s -p "$1" v </dev/tty; echo >/dev/tty; printf '%s' "$v"; }
 rand() { (tr -dc 'A-Za-z0-9' </dev/urandom 2>/dev/null || true) | head -c "${1:-40}"; }
 
+main() {
 [ "$(id -u)" -eq 0 ] || die "Run as root: put 'sudo' before 'bash' (شغّله بصلاحية root)"
 command -v apt-get >/dev/null || die "This installer supports Ubuntu / Debian only."
 
@@ -121,12 +122,12 @@ PROFILE=""
 grep -qE '^DOMAIN=.+' .env && PROFILE="--profile web"
 
 say "4/6 Build and start (first time: 5-15 minutes)"
-$COMPOSE $PROFILE up -d --build --remove-orphans
+$COMPOSE $PROFILE up -d --build --remove-orphans </dev/null
 ok "containers started"
 
 say "5/6 Waiting for the server"
 for i in $(seq 1 90); do
-  if $COMPOSE exec -T backend python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)" 2>/dev/null; then
+  if $COMPOSE exec -T backend python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health').status==200 else 1)" </dev/null 2>/dev/null; then
     ok "server healthy"; break
   fi
   [ "$i" -eq 90 ] && die "server did not start: run  cd $APP && $COMPOSE logs backend"
@@ -134,8 +135,8 @@ for i in $(seq 1 90); do
 done
 
 say "6/6 Signals-only mode + Telegram test"
-$COMPOSE exec -T backend python -m app.cli set-execution --venue signals --mode manual
-$COMPOSE exec -T backend python -m app.cli telegram-test || echo "Telegram test failed: check the token and chat id in $APP/.env"
+$COMPOSE exec -T backend python -m app.cli set-execution --venue signals --mode manual </dev/null
+$COMPOSE exec -T backend python -m app.cli telegram-test </dev/null || echo "Telegram test failed: check the token and chat id in $APP/.env"
 
 echo
 ok "VX Trading is running 24/7 on this server (يعمل الآن على السيرفر)."
@@ -144,3 +145,6 @@ echo "   • Nothing is executed: you receive signals and place trades yourself.
 [ "$FIRST" = "1" ] && grep -qE '^DOMAIN=.+' .env && echo "   • Dashboard: https://$(grep '^DOMAIN=' .env | cut -d= -f2)  login admin@vx.local / $ADMIN_PW  (change it after login)"
 echo "   • Update later: run the same install command again."
 echo "   • Logs:  cd $APP && $COMPOSE logs -f backend"
+}
+
+main "$@" </dev/null
