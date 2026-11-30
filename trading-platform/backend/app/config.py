@@ -35,7 +35,21 @@ class Settings(BaseSettings):
     # "simulated" = explicit opt-in synthetic data, labelled SIMULATED everywhere.
     #               It is NEVER used as a fallback when a real provider fails.
     # "mt5" = MetaTrader 5 via the Windows-side bridge (mt5-bridge/aegis_mt5_bridge.py).
-    market_data_provider: Literal["binance", "mt5", "simulated"] = "binance"
+    # "twelvedata" / "oanda" = forex & gold (XAUUSD) quotes from a data API: no Windows / MT5 needed
+    #               (used by the Linux "signals only" server, see docs/VPS_AR.md).
+    market_data_provider: Literal["binance", "mt5", "simulated", "twelvedata", "oanda"] = "binance"
+    twelvedata_api_key: str | None = None
+    twelvedata_daily_credits: int = 800       # free plan: 800 credits/day, 8/minute
+    twelvedata_minute_credits: int = 8
+    oanda_api_token: str | None = None
+    oanda_environment: Literal["practice", "live"] = "practice"  # data only: this platform never trades on OANDA
+    # Twelve Data returns a price without bid/ask, so the spread is a declared ASSUMPTION used for costs.
+    # Set it to your broker's typical spread as a percentage of price (0.01 = 0.01 %).
+    assumed_spread_pct: float = 0.01
+    # Lot conversion for signals when no MT5 terminal is connected (gold: 1 lot = 100 oz on most brokers).
+    signal_contract_size_metals: float = 100.0
+    signal_contract_size_forex: float = 100000.0
+    signal_lot_step: float = 0.01
     binance_rest_url: str = "https://api.binance.com"
     binance_futures_url: str = "https://fapi.binance.com"
     binance_ws_url: str = "wss://stream.binance.com:9443"

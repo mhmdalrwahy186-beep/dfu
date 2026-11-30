@@ -1,0 +1,74 @@
+# VX Trading — "signals only" Linux server (no Windows, no MT5).
+# Installed and started by deploy/vps-install.sh. Controlled from Telegram.
+#
+#   docker compose -f docker-compose.vps.yml up -d --build                 # Telegram only (no public ports)
+#   docker compose -f docker-compose.vps.yml --profile web up -d --build   # + HTTPS dashboard on $DOMAIN
+#
+# Without the "web" profile nothing listens on the internet: the bot talks to Telegram outbound only.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: aegis
+      POSTGRES_USER: aegis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes: [db-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aegis -d aegis"]
+      interval: 10s
+      retries: 10
+    networks: [internal]
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://aegis:${POSTGRES_PASSWORD}@db:5432/aegis
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+  frontend:
+    profiles: [web]
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8000
+    depends_on: [backend]
+    networks: [internal]
+
+  proxy:
+    profiles: [web]
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+    depends_on: [frontend, backend]
+    networks: [internal]
+
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+      - ./deploy/backup.sh:/backup.sh:ro
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    depends_on:
+      db: { condition: service_healthy }
+    networks: [internal]
+
+volumes:
+  db-data:
+  caddy-data:
+
+networks:
+  internal:

@@ -4,7 +4,11 @@
 * Only the configured TELEGRAM_CHAT_ID may act; every other chat is refused and ignored.
 * Buttons call the same code path as the dashboard (ExecutionRouter.confirm / dismiss), so all
   re-validation applies (expiry, price drift, kill switch, demo-only for MT5).
-* /stop activates the emergency kill switch. Resuming trading is only possible from the dashboard.
+* /stop activates the emergency kill switch. Resuming trading is only possible from the dashboard,
+  except in signals-only mode (nothing is executed there), where /resume asks for a confirmation button.
+* Headless operation (Linux server without a dashboard): /validate runs every strategy through the
+  validation pipeline and offers an "Activate" button for each one that PASSED (the human approval gate);
+  /strategies lists them; /signals switches to signals-only mode.
 """
 from __future__ import annotations
 
@@ -21,6 +25,14 @@ from app.services import state
 
 log = logging.getLogger(__name__)
 API = "https://api.telegram.org"
+HELP = ("🟡 <b>VX Trading</b>\n"
+        "/status — الحالة / status\n"
+        "/validate — اختبار كل الاستراتيجيات وتفعيل الناجحة / validate strategies\n"
+        "/strategies — الاستراتيجيات المفعّلة / active strategies\n"
+        "/signals — وضع «إشارات فقط» / signals-only mode\n"
+        "/stop — إيقاف طارئ / emergency stop\n"
+        "/resume — استئناف (وضع الإشارات فقط) / resume\n"
+        "الإشارات تصلك هنا تلقائياً.")
 
 
 def _e(x) -> str:
@@ -57,6 +69,8 @@ class TelegramBot:
 
         buy = info["direction"] == "long"
         mt5_info = self.rt.mt5_store.symbols.get(info["symbol"])
+        if not mt5_info and hasattr(self.rt.market.provider, "lot_info"):
+            mt5_info = self.rt.market.provider.lot_info(info["symbol"])
         size = f"{lots_for(info['quantity'], mt5_info)} lot" if mt5_info and info.get("venue") in ("mt5", "signals") else f"{info['quantity']:.6g}"
         try:
             exp = datetime.fromisoformat(info["expires_at"])
@@ -132,6 +146,9 @@ class TelegramBot:
             return
         action, _, pid = str(cq.get("data", "")).partition(":")
         who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        if action in ("a", "r"):
+            await self._admin_callback(cq, action, pid, chat_id, msg)
+            return
         try:
             if action == "x":
                 res = await self.rt.router.confirm(pid, who)
@@ -159,21 +176,145 @@ class TelegramBot:
 
     async def _command(self, msg: dict) -> None:
         chat_id = (msg.get("chat") or {}).get("id")
-        text = str(msg.get("text", "")).strip().split("@")[0].lower()
+        parts = str(msg.get("text", "")).strip().split()
+        text = (parts[0].split("@")[0].lower()) if parts else ""
+        args = parts[1:]
         if not self._authorized(chat_id):
             if text.startswith("/"):
                 await self._reply(chat_id, f"Not authorized. Your chat id is <code>{_e(chat_id)}</code>.")
             return
         if text in ("/start", "/help"):
-            await self._reply(chat_id, "🟡 <b>VX Trading</b>\n/status — الحالة / status\n/stop — إيقاف طارئ / emergency stop\n"
-                                       "إشارات الوضع اليدوي تصلك هنا بأزرار تنفيذ وتجاهل.")
+            await self._reply(chat_id, HELP)
         elif text == "/status":
             await self._reply(chat_id, self.status_text())
         elif text == "/stop":
             from app.services.monitor import activate_kill_switch
 
             await activate_kill_switch(self.rt, f"Telegram /stop by {msg.get('from', {}).get('id')}", by="telegram")
-            await self._reply(chat_id, "🛑 تم الإيقاف الطارئ. لا صفقات جديدة.\nالاستئناف من لوحة التحكم فقط (مشرف).")
+            await self._reply(chat_id, "🛑 تم الإيقاف الطارئ. لا إشارات ولا صفقات جديدة.\n"
+                                       "للاستئناف: /resume في وضع «إشارات فقط»، وإلا من لوحة التحكم (مشرف).")
+        elif text == "/resume":
+            await self._resume_prompt(chat_id)
+        elif text == "/signals":
+            from app.execution.router import set_execution_settings
+
+            set_execution_settings("signals", "manual", self.rt.settings, self._admin_id())
+            await self._reply(chat_id, "🔔 تم التحويل إلى وضع «إشارات فقط». لن تُفتح أي صفقة؛ تصلك الإشارات هنا.")
+        elif text == "/strategies":
+            await self._reply(chat_id, self.strategies_text())
+        elif text == "/validate":
+            await self._validate(chat_id, args)
+
+    # ------------------------------------------------------------------ headless administration
+    def _admin_id(self) -> str:
+        from app.models import User
+
+        with session_scope() as s:
+            u = s.scalar(select(User).where(User.role == "admin").order_by(User.created_at))
+            return u.id if u else "telegram"
+
+    async def _resume_prompt(self, chat_id) -> None:
+        if not state.kill_switch().get("active"):
+            await self._reply(chat_id, "🟢 النظام يعمل أصلاً / already running.")
+            return
+        if self.rt.router.venue != "signals":
+            await self._reply(chat_id, "⛔ الاستئناف من تيليجرام متاح فقط في وضع «إشارات فقط» (لا تنفيذ). استأنف من لوحة التحكم.")
+            return
+        await self.call("sendMessage", {"chat_id": chat_id, "parse_mode": "HTML", "text":
+                                        "استئناف إرسال الإشارات؟ / Resume signals?",
+                                        "reply_markup": {"inline_keyboard": [[{"text": "▶️ نعم، استأنف / Resume", "callback_data": "r:yes"}]]}})
+
+    async def _validate(self, chat_id, args: list[str]) -> None:
+        from app.api.routes import ValidateAllIn, start_validate_all
+
+        symbol = (args[0] if args else (self.rt.settings.watchlist or ["XAUUSD"])[0]).upper()
+        spread = self.rt.settings.assumed_spread_pct if self.rt.settings.market_data_provider == "twelvedata" else 0.02
+        try:
+            body = ValidateAllIn(symbol=symbol, timeframe="1h", days=1200, fee_pct=0.0, spread_pct=spread, slippage_pct=0.02,
+                                 starting_capital=max(50.0, min(10_000_000.0, self.rt.settings.paper_starting_balance)))
+            await self._reply(chat_id, f"⏳ جاري تحميل تاريخ {_e(symbol)} واختبار كل الاستراتيجيات... قد يأخذ عدة دقائق.")
+
+            from types import SimpleNamespace
+
+            async def done(job):
+                await self._send_validation(chat_id, job)
+
+            res = await start_validate_all(body, SimpleNamespace(id=self._admin_id()), on_done=done)
+        except Exception as exc:  # noqa: BLE001 - report the reason (e.g. no history, job already running)
+            await self._reply(chat_id, f"⛔ تعذّر بدء الاختبار / could not start: {_e(getattr(exc, 'detail', exc))}")
+            return
+        await self._reply(chat_id, f"🧪 بدأ الاختبار على {res['bars']} شمعة ساعة ({_e(res['data_source'])}). سأرسل لك النتيجة هنا.")
+
+    async def _send_validation(self, chat_id, job: dict) -> None:
+        if job.get("status") != "done":
+            await self._reply(chat_id, f"⛔ فشل الاختبار / validation failed: {_e(job.get('error'))}")
+            return
+        lines = ["🧪 <b>نتيجة اختبار الاستراتيجيات</b> (بيانات تاريخية، ليست ضماناً للمستقبل)"]
+        buttons = []
+        for r in job["results"]:
+            if r.get("status") == "error":
+                lines.append(f"⚠️ {_e(r['strategy'])}: {_e(r.get('error'))}")
+                continue
+            ok = r["status"] == "awaiting_approval"
+            pf = "∞" if r.get("profit_factor") is None and r.get("trades") else (f"{r['profit_factor']:.2f}" if r.get("profit_factor") is not None else "—")
+            lines.append(f"{'✅' if ok else '❌'} <b>{_e(r['name'])}</b>: {r['trades']} صفقة · PF {pf} · "
+                         f"{r['total_return_pct']:+.1f}% · DD {r['max_drawdown_pct']:.1f}%")
+            if ok:
+                buttons.append([{"text": f"✅ تفعيل {r['name']} v{r['version']}"[:60], "callback_data": f"a:{r['strategy']}:{r['version']}"}])
+        if buttons:
+            lines.append("\nاضغط زر التفعيل للاستراتيجية التي توافق عليها. لن تُرسل إشارات إلا من استراتيجية مفعّلة.")
+        else:
+            lines.append("\nلم تنجح أي استراتيجية في كل المعايير، لذلك لن تُرسل إشارات. هذا تصرف حماية مقصود.")
+        body = {"chat_id": chat_id, "parse_mode": "HTML", "text": "\n".join(lines)[:4000]}
+        if buttons:
+            body["reply_markup"] = {"inline_keyboard": buttons}
+        await self.call("sendMessage", body)
+
+    async def _admin_callback(self, cq: dict, action: str, data: str, chat_id, msg: dict) -> None:
+        from app.services import learning
+
+        who = f"telegram:{(cq.get('from') or {}).get('id', '')}"[:32]
+        if action == "a":
+            key, _, ver = data.partition(":")
+            try:
+                res = learning.activate_version(key, int(ver), self._admin_id())
+                state.audit("strategy.activate", who, key, {**res, "via": "telegram"})
+                text = f"✅ تم تفعيل {_e(key)} v{_e(ver)}. ستصلك الإشارات عندما يوافق جميع الوكلاء."
+            except (PermissionError, ValueError, AttributeError):
+                text = "⛔ لا يمكن تفعيل هذه النسخة (لم تنجح في الاختبار) / cannot activate"
+        else:  # resume (signals-only mode)
+            ks = state.kill_switch()
+            if not ks.get("active"):
+                text = "🟢 النظام يعمل أصلاً / already running."
+            elif self.rt.router.venue != "signals":
+                text = "⛔ الاستئناف من تيليجرام متاح فقط في وضع «إشارات فقط»."
+            else:
+                state.set_state("kill_switch", {**state.KILL_DEFAULT, "policy": ks.get("policy", "keep_protective"),
+                                                "last_resumed_at": datetime.now(UTC).isoformat(), "last_resumed_by": who,
+                                                "previous_reason": ks.get("reason")})
+                state.audit("kill_switch.resume", who, details={"previous": ks, "via": "telegram", "venue": "signals"})
+                from app.services.events import bus
+
+                bus.publish("killswitch", state.kill_switch())
+                text = "▶️ تم الاستئناف. الإشارات تعمل من جديد."
+        await self.call("answerCallbackQuery", {"callback_query_id": cq["id"], "text": text[:190]})
+        if msg.get("message_id"):
+            try:
+                await self.call("editMessageReplyMarkup", {"chat_id": chat_id, "message_id": msg["message_id"],
+                                                          "reply_markup": {"inline_keyboard": []}})
+            except Exception:  # noqa: BLE001
+                pass
+        await self._reply(chat_id, text)
+
+    def strategies_text(self) -> str:
+        from app.services import learning
+
+        st = learning.strategy_status()
+        active = [f"✅ {_e(k)} v{v['version']}" for k, v in st.items() if v["status"] == "validated"]
+        lines = ["📊 <b>الاستراتيجيات / strategies</b>"]
+        lines += active or ["لا توجد استراتيجية مفعّلة. أرسل /validate لاختبارها."]
+        lines.append(f"غير مفعّلة: {len(st) - len(active)}")
+        return "\n".join(lines)
 
     def status_text(self) -> str:
         rt = self.rt
@@ -187,9 +328,26 @@ class TelegramBot:
             "🟡 <b>VX Trading — status</b>",
             f"{'🛑 التداول متوقف (kill switch)' if ks.get('active') else '🟢 التداول يعمل'}",
             f"التنفيذ: {rt.router.venue} / {rt.router.mode}",
-            f"جسر MT5: {'متصل online' if st.get('online') else 'غير متصل offline'}",
         ]
+        if rt.settings.market_data_provider == "mt5":
+            lines.append(f"جسر MT5: {'متصل online' if st.get('online') else 'غير متصل offline'}")
+        else:
+            prov = rt.market.provider
+            err = rt.market.last_error or getattr(prov, "last_error", None)
+            lines.append(f"الأسعار: {_e(getattr(prov, 'label', prov.name))} — {'⚠️ ' + _e(err[:150]) if err else '🟢 تعمل'}")
+            if hasattr(prov, "usage"):
+                u = prov.usage()
+                lines.append(f"رصيد الطلبات اليوم: {u['day_used']}/{u['day_limit']}")
+            lines.append(f"السوق: {'مفتوح' if prov.is_market_open() else 'مغلق'}")
         if acct:
             lines.append(f"الحساب: {_e(acct.get('mode'))} · {_e(acct.get('equity'))} {_e(acct.get('currency'))}")
-        lines += [f"صفقات مفتوحة: {open_pos}", f"إشارات تنتظرك: {pending}"]
+        if rt.router.venue == "signals":
+            from app.services.shadow import open_signal_symbols, track_record
+
+            tr = track_record(limit=500)
+            lines += [f"إشارات مفتوحة: {len(open_signal_symbols())}",
+                      f"النتائج: {tr['wins']} رابحة / {tr['losses']} خاسرة · {tr['total_r']:+.2f}R (افتراضية)"]
+        else:
+            lines += [f"صفقات مفتوحة: {open_pos}", f"إشارات تنتظرك: {pending}"]
+        lines.append(self.strategies_text().split("\n", 1)[1])
         return "\n".join(lines)

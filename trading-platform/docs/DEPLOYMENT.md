@@ -3,6 +3,10 @@
 The platform runs continuously **only** while it is deployed on infrastructure you operate.
 Nothing in this repository is running anywhere by default.
 
+> **Signals-only server (no Windows / MT5, Telegram-controlled):** `deploy/vps-install.sh` installs Docker,
+> asks for the Telegram bot token, chat id and a Twelve Data / OANDA key, writes `.env` and starts
+> `docker-compose.vps.yml` (no public ports unless a `DOMAIN` is given). Guide: [VPS_AR.md](VPS_AR.md).
+
 ## 1. Server
 
 A small Linux VM is enough for paper trading (2 vCPU, 2–4 GB RAM, 20 GB disk). Install

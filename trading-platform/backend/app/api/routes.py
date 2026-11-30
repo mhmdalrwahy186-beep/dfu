@@ -1162,6 +1162,11 @@ class ValidateAllIn(BaseModel):
 
 @api.post("/strategies/validate-all", tags=["backtesting"])
 async def validate_all(body: ValidateAllIn, user: User = trader):
+    return await start_validate_all(body, user)
+
+
+async def start_validate_all(body: ValidateAllIn, user, on_done=None) -> dict:
+    """Start the validate-all background job. ``on_done(job)`` is awaited when it finishes (used by Telegram)."""
     import asyncio
 
     from app.models import new_id
@@ -1210,6 +1215,11 @@ async def validate_all(body: ValidateAllIn, user: User = trader):
             job["status"], job["error"] = "failed", f"{type(exc).__name__}: {exc}"[:500]
         job["current"] = None
         job["finished_at"] = datetime.now(UTC).isoformat()
+        if on_done:
+            try:
+                await on_done(job)
+            except Exception:  # noqa: BLE001 - a notification failure must not break the job record
+                pass
 
     task = asyncio.create_task(run())
     _job_tasks.add(task)

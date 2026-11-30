@@ -150,6 +150,14 @@ def build_provider(settings, mt5_store=None) -> MarketDataProvider:
         from app.mt5.store import BridgeStore
 
         return MT5BridgeProvider(mt5_store or BridgeStore())
+    if settings.market_data_provider == "twelvedata":
+        from app.market.fxdata import TwelveDataProvider
+
+        return TwelveDataProvider(settings)
+    if settings.market_data_provider == "oanda":
+        from app.market.fxdata import OandaProvider
+
+        return OandaProvider(settings)
     if settings.market_data_provider == "simulated":
         from app.market.simulated import SimulatedProvider
 

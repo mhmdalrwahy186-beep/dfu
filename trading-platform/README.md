@@ -16,7 +16,7 @@ allows a trade only when *every* required agent approves the *exact same* propos
 | Frontend | Next.js 16, React 19, TypeScript, Tailwind CSS 4, TradingView Lightweight Charts, Recharts, Motion |
 | Database | PostgreSQL 16 (production) · SQLite (development / tests) |
 | Infra | Docker, Docker Compose, Caddy (automatic HTTPS), GitHub Actions |
-| Tests | 246 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
+| Tests | 258 automated tests (+7 parametrized skips), run on both SQLite and PostgreSQL |
 
 ## What is in the box
 
@@ -32,6 +32,9 @@ allows a trade only when *every* required agent approves the *exact same* propos
   no borrowing, short selling off — all bounded by hard-coded safe limits.
 - **MetaTrader 5 (demo) integration** via a Windows bridge (`mt5-bridge/`) with an
   **auto / manual** execution switch and a **Signals** page (Execute / Dismiss). See [docs/MT5.md](docs/MT5.md).
+- **Signals-only Linux server** (no Windows / MT5): gold quotes from Twelve Data or OANDA, signals and
+  TP/SL outcomes on Telegram, strategy validation and activation from Telegram (`/validate`).
+  One-command install: [docs/VPS_AR.md](docs/VPS_AR.md).
 - **Paper broker + execution engine**: order-book walking, partial fills, fees, spread,
   slippage, latency, minimum order sizes, idempotent client order IDs, stop/target management,
   ledger reconciliation.
@@ -94,6 +97,7 @@ abstains, errors, times out, returns invalid output, or disagrees on direction
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Components, diagrams, decision pipeline, data model |
 | [docs/AGENTS.md](docs/AGENTS.md) | All 20 agents: inputs, logic, veto rules, parameters |
 | [docs/MT5.md](docs/MT5.md) | MetaTrader 5 setup (Arabic + English), auto/manual execution, safety |
+| [docs/VPS_AR.md](docs/VPS_AR.md) | Phone-only: signals server on a Linux VPS + Telegram (Arabic) |
 | [docs/INSTALLATION.md](docs/INSTALLATION.md) | Local setup, configuration, first admin |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Docker Compose, HTTPS, backups, upgrades, operations |
 | [docs/API.md](docs/API.md) | Endpoint reference (+ `docs/openapi.json`) |
