@@ -79,7 +79,7 @@ route({path:'/dashboard', key:'dashboard', nav:true, group:'الرئيسية', i
     const range=App.ui('dash',{r:'week'}).r;
     const waiting=S.queue.filter(q=>q.status==='WAITING').length;
     const stys=Object.entries(S.stylists).filter(([u])=>S.users.find(x=>x.id===u).status==='ACTIVE');
-    const overdue=S.rentals.filter(r=>['DELIVERED','PARTIAL_RETURN'].includes(r.status) && r.to<Core.today());
+    const overdue=S.rentals.filter(r=>r.status==='OVERDUE');
     const low=S.products.filter(p=>p.active && p.qty<=p.min);
     const pend=S.approvals.filter(a=>a.status==='PENDING' && Auth.can(APPROVAL_TYPES[a.type].perm));
     const recent=[...S.sales.map(s=>({ts:s.ts,t:'بيع',ref:s.no,v:s.total,l:'/sales/'+s.no,c:s.status==='CANCELLED'})),...S.rentals.map(r=>({ts:r.ts,t:'إيجار',ref:r.no,v:r.charges,l:'/rentals/'+r.no})),...S.services.map(s=>({ts:s.end,t:s.free?'مصر مجاني':'مصر',ref:s.id,v:s.price}))].sort((a,b)=>b.ts.localeCompare(a.ts)).slice(0,7);
@@ -120,58 +120,18 @@ Screens.payBreak = st => { const rows=[['CASH',st.cash],['CARD_POS',st.card],['B
    + `<div class="tot big" style="font-size:14px"><span>إجمالي المقبوضات</span><span class="num">${omr(st.cash+st.card+st.bank)}</span></div>
    <div class="faint small" style="margin-top:6px">منها: تأمينات إيجار ${omr(st.deposits)} · تحصيل ديون ${omr(st.collected)} · إصدار بطاقات هدايا ${omr(st.giftIssued)} — وهي ليست إيرادًا.</div>`; };
 
-/* ---------- متابعة المالك عن بُعد ---------- */
-route({path:'/owner', key:'owner', nav:true, group:'الرئيسية', icon:'phone', title:'متابعة المالك', sub:'واجهة جوال مختصرة للمتابعة من أي مكان', perm:['dashboard.profit.view'], live:true,
-  help:{what:'نسخة جوال مختصرة من اللوحة يفتحها المالك من الآيفون أو الأندرويد ويثبّتها على الشاشة الرئيسية (PWA).',
-    steps:['افتح الرابط على جوالك وسجّل دخولك بحساب المالك.','من قائمة المتصفح اختر «إضافة إلى الشاشة الرئيسية».','تتحدث الأرقام مباشرة عبر مستمعات Firestore دون تحديث الصفحة.'],
-    rules:['لا تظهر إلا لمن يملك صلاحية رؤية الأرباح.','الإشعارات داخل التطبيق فورية؛ الإشعارات والمتصفح مغلق تتطلب مُرسلًا موثوقًا (غير مفعّل في الخطة المجانية).'],
-    data:['dailyStatistics','queuePublicState','notifications','dailyClosings']},
-  render(){ const day=Fin.curDay(), st=day?Fin.compute(day.date):Fin.compute(Core.today());
-    const stys=Object.entries(S.stylists).filter(([u])=>S.users.find(x=>x.id===u).status==='ACTIVE');
-    const cls=S.dailyClosings[0]; const pend=S.approvals.filter(a=>a.status==='PENDING').length; const sec=S.securityEvents.filter(e=>e.type==='NEW_DEVICE').length;
-    const mini=(l,v)=>`<div style="background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px"><div class="muted small">${l}</div><div class="num" style="font-weight:600;font-size:16px">${v}</div></div>`;
-    return `<div class="phones"><div><div class="phone"><div class="scr"><div class="notch"></div>
-      <div class="c-head" style="text-align:start;padding:50px 18px 20px"><div class="row">${UI.logo(40)}<div><b>${UI.shopName()}</b><br><small>${day?(day.status==='OPEN'?'● مفتوح الآن':day.status==='CLOSED'?'مُقفل':'بانتظار اعتماد الإقفال'):'لم يُفتح اليوم'}</small></div></div>
-        <div style="margin-top:14px;color:#CFC8B6;font-size:12px">إيراد اليوم</div><div class="num" style="font-size:30px;font-weight:600">${omr(st.revenue)} <small style="font-size:13px;color:var(--gold)">ر.ع</small></div>
-        <div style="color:#CFC8B6;font-size:12px">صافي الربح ${omr(st.net)}${st.cogsMissing?' · تكلفة غير مكتملة':''}</div></div>
-      <div class="c-body">
-        <div class="grid g2" style="gap:8px">${mini('التجزئة',omr(st.retail))}${mini('الإيجار',omr(st.rent))}${mini('المصر',omr(st.mus))}${mini('المصروفات',omr(st.exp))}${mini('نقد',omr(st.cash))}${mini('بطاقة',omr(st.card))}${mini('تحويل',omr(st.bank))}${mini('ديون مستحقة',omr(Fin.outstanding()))}</div>
-        <div class="msg">${ic('users')}<div><b>${S.queue.filter(q=>q.status==='WAITING').length}</b> بالانتظار · ${stys.map(([u,s])=>`${esc(Auth.name(u).split(' ')[0])}: ${({AVAILABLE:'متاح',BUSY:'مشغول',ON_BREAK:'استراحة',OFF_DUTY:'خارج'})[s.status]}`).join(' · ')}</div></div>
-        <div class="msg">${ic('clock')}<div>الحضور: ${S.attendance.filter(a=>a.day===Core.today()&&!a.out).length} موظف حاضر الآن</div></div>
-        <div class="msg">${ic('shirt')}<div>قطع مؤجّرة: ${S.rentalItems.filter(r=>r.status==='RENTED').length} · متأخرة: ${S.rentals.filter(r=>['DELIVERED','PARTIAL_RETURN'].includes(r.status)&&r.to<Core.today()).length}</div></div>
-        <a class="msg" href="#/approvals" style="text-decoration:none">${ic('shield')}<div>طلبات موافقة معلّقة: <b>${pend}</b></div></a>
-        <a class="msg" href="#/security" style="text-decoration:none">${ic('alert')}<div>تنبيهات أمان (أجهزة جديدة): <b>${sec}</b></div></a>
-        <a class="msg" href="#/register/history" style="text-decoration:none">${ic('lock')}<div>آخر إقفال: ${cls?`${cls.date} · ${cls.status==='FINAL'?'نهائي':cls.status==='PENDING_APPROVAL'?'بانتظار الاعتماد':'سابق'}`:'—'}</div></a>
-      </div></div></div><div class="phone-cap">هكذا تظهر للمالك على الجوال</div></div>
-      <div style="max-width:380px">${UI.card('تثبيت على الجوال', `<ol style="margin:0;padding-inline-start:18px;line-height:2;font-size:13px"><li><b>آيفون (Safari):</b> زر المشاركة ← «إضافة إلى الشاشة الرئيسية».</li><li><b>أندرويد (Chrome):</b> القائمة ⋮ ← «تثبيت التطبيق».</li><li>افتح الأيقونة الجديدة وسجّل دخولك مرة واحدة.</li></ol>${UI.note('التحديث المباشر يعمل والتطبيق مفتوح. الإشعارات في الخلفية تحتاج مُرسلًا موثوقًا (FCM) — مُعطّلة في الخطة المجانية ولا ندّعي عملها.','w')}`)}</div></div>`; },
-});
-
-/* ---------- الإشعارات ---------- */
-route({path:'/notifications', key:'notifications', nav:true, group:'الرقابة', icon:'bell', title:'الإشعارات', sub:'مركز الإشعارات داخل التطبيق', perm:null, live:true,
-  help:{what:'كل الأحداث المهمة تصل هنا فورًا: طلبات الموافقة، تقارير الإقفال، الأجهزة الجديدة، المخزون المنخفض.',
-    rules:['كل إشعار موجّه لشخص أو فئة (المالك / المدراء / الكل) ولا يراه غيرهم.','إشعار تقرير الإقفال يُنشأ مرة واحدة فقط لكل إقفال (منع التكرار).','لا نقول إن الإشعار «وصل للجوال» ما لم يكن الإرسال في الخلفية مُعدًّا ومجربًا.'],
-    data:['notifications','notificationPreferences','notificationOutbox']},
-  render(){ const me=Auth.me(); const f=App.ui('ntf',{f:'all'}).f;
-    const mine=S.notifications.filter(n=>n.to==='ALL'||n.to===me.id||(n.to==='OWNER'&&me.role==='SUPER_ADMIN')||(n.to==='MANAGERS'&&Auth.can('register.variance.approve')));
-    const rows=mine.filter(n=>f==='all'||!n.read);
-    const kindI={approval:'shield',closing:'lock',security:'alert',stock:'box',loyalty:'star',info:'info'};
-    return UI.sec('الإشعارات', mine.filter(n=>!n.read).length+' غير مقروءة', `${UI.chips('ntf',[['all','الكل'],['unread','غير المقروءة']],'all')}<button class="btn sm" onclick="Screens.readAll()">تعليم الكل كمقروء</button>`)
-      + `<div class="card">${rows.length? rows.map(n=>`<div class="list-row" style="${n.read?'':'background:rgba(199,166,107,.07)'}"><div class="thumb">${ic(kindI[n.kind]||'info',18)}</div><div class="sp"><b style="font-size:13.5px">${esc(n.title)}</b> ${n.read?'':UI.badge('جديد','b-info')}<div class="muted small">${esc(n.body)}</div><div class="faint small num">${Core.dt(n.ts)}</div></div>${n.link?`<button class="btn sm" onclick="Screens.openNtf('${n.id}')">فتح</button>`:''}${n.read?'':`<button class="btn sm ghost" onclick="Screens.readNtf('${n.id}')">${ic('check',14)}</button>`}</div>`).join('') : UI.empty('لا توجد إشعارات','bell')}</div>`; },
-});
-Screens.readNtf = id => { S.notifications.find(n=>n.id===id).read=true; Store.save(); App.refresh(); };
-Screens.openNtf = id => { const n=S.notifications.find(n=>n.id===id); n.read=true; Store.save(); App.go(n.link); };
-Screens.readAll = () => { const me=Auth.me(); S.notifications.forEach(n=>{ if(n.to==='ALL'||n.to===me.id||(n.to==='OWNER'&&me.role==='SUPER_ADMIN')||(n.to==='MANAGERS'&&Auth.can('register.variance.approve'))) n.read=true; }); Store.save(); App.refresh(); };
-
 /* ---------- دليل سير العمل ---------- */
 const FLOWS = [
   {t:'البيع في المحل', d:'من مسح المنتج حتى الفاتورة', s:[
-    ['فتح يوم العمل','رصيد افتتاح الصندوق','/register/open'],['مسح المنتج','باركود USB أو الكاميرا','/pos'],['السلة والعميل','خصم/تعديل سعر بصلاحية فقط','/pos'],['الدفع المختلط','نقد + بطاقة + تحويل + هدية','/pos'],['الفاتورة SAL','A4 أو 80mm أو PDF أو واتساب','/sales'],['دين؟','الجزء غير المدفوع يُسجّل دينًا','/finance/debts']]},
-  {t:'تأجير ملابس العريس', d:'بشت · خنجر · سيف · مصر', s:[
-    ['العميل والقطع','مسح باركود كل قطعة','/rentals/new'],['الفترة والحالة','منع تداخل الحجوزات + صور قبل','/rentals/new'],['الدفع والتأمين','التأمين التزام لا إيراد','/rentals/new'],['التسليم','القطع تصبح «مؤجّرة»','/rentals'],['الإرجاع','كامل أو جزئي + صور بعد','/rentals/returns'],['رد التأمين','كامل أو بخصم تلف','/rentals/returns']]},
+    ['فتح يوم العمل','رصيد افتتاح الصندوق','/register/open'],['مسح المنتج','باركود USB أو الكاميرا','/pos'],['السلة والعميل','خصم/تعديل سعر بصلاحية فقط','/pos'],['تسجيل يدوي للمبالغ','نقد + جهاز POS + تحويل + هدية — لا دفع إلكتروني','/pos'],['الفاتورة SAL','A4 أو 80mm أو PDF أو واتساب','/sales'],['دين؟','الجزء غير المدفوع يُسجّل دينًا','/finance/debts']]},
+  {t:'تأجير ملابس العريس (داخلي فقط)', d:'الزبون لا يحجز بنفسه — الموظف المخوّل يدير كل شيء', s:[
+    ['التقويم والتوفر','فحص القطعة للفترة المطلوبة','/rentals/calendar'],['حجز جديد','العميل + القطع + الاستلام والإرجاع','/rentals/new'],['السعر والتأمين','خصم بصلاحية · التأمين التزام','/rentals/new'],['تجهيز وتسليم','محجوز ← جاهز ← مؤجَّر','/rentals'],['الإرجاع','كامل أو جزئي · متأخر آليًا','/rentals/returns'],['إشعار المالك','عند كل حجز وتعديل وتسليم وإرجاع','/owner/notifications']]},
   {t:'طابور المصر والولاء', d:'بدون مواعيد وبدون اختيار مصفف', s:[
     ['الزبون يمسح QR','اسم + هاتف + موافقة','/queue/join'],['تذكرة A0xx','يرى من أمامه والوقت التقديري','/queue/track'],['نداء التالي','أول مصفف متاح يأخذ الأقدم (FIFO)','/queue'],['بدء وإنهاء','تُسجّل معاملة خدمة واحدة','/queue'],['الدفع أو المكافأة','مدفوعة = ختم · الثالثة مجانية','/loyalty/scan'],['شاشة التلفاز','تتحدث فورًا','/display/queue']]},
   {t:'اليوم المالي', d:'فتح ← عمليات ← إقفال إلزامي ← تقرير للمالك', s:[
-    ['فتح اليوم','رصيد افتتاح','/register/open'],['العمليات','بيع، إيجار، خدمات، مصروفات','/finance'],['الإقفال','إدخال النقد والبطاقة والتحويل الفعلي','/register/close'],['مطابقة كل طريقة','فرق؟ توضيح + موافقة مدير آخر','/approvals'],['قفل اليوم','لا تعديل بعده إلا بإعادة فتح معتمدة','/register/history'],['تقرير للمالك','إشعار + PDF + واتساب يدوي','/notifications']]},
+    ['فتح اليوم','رصيد افتتاح','/register/open'],['العمليات','بيع، إيجار، خدمات، مصروفات','/finance'],['الإقفال','إدخال النقد والبطاقة والتحويل الفعلي','/register/close'],['مطابقة كل طريقة','فرق؟ توضيح + موافقة مدير آخر','/approvals'],['قفل اليوم','لا تعديل بعده إلا بإعادة فتح معتمدة','/register/history'],['تقرير للمالك','أرشيف + إشعار + PDF + واتساب يدوي','/owner/reports']]},
+  {t:'إشعارات المالك الإلزامية', d:'كل فاتورة وكل تقرير يصل للمالك أيًا كان الموظف', s:[
+    ['عملية','بيع، إيجار، مصر، مصروف، تقرير…','/pos'],['معاملة ذرّية','العملية + المخزون + الدفع + التدقيق + الإشعار','/guide'],['فحص القواعد','بلا إشعار ← تُرفض العملية كاملة','/guide'],['مركز المالك','تفاصيل + عرض + PDF + واتساب','/owner/notifications'],['الأرشيف','فواتير وتقارير ثابتة','/owner/invoices'],['المتابعة عن بُعد','من الجوال مباشرة','/owner']]},
   {t:'الموافقات الحساسة', d:'لا أحد يعتمد طلبه بنفسه', s:[
     ['طلب','إلغاء فاتورة، تعديل مخزون، فرق إقفال…','/approvals'],['إشعار للمدراء','فوري داخل التطبيق','/notifications'],['مراجعة','القيم السابقة والمقترحة','/approvals'],['اعتماد / رفض','بصلاحية ومن شخص مختلف','/approvals'],['تنفيذ مرة واحدة','منع التنفيذ المكرر','/approvals'],['سجل التدقيق','من، ماذا، متى','/audit']]},
   {t:'الموظفون والصلاحيات', d:'كل موظف بحساب وصلاحيات مستقلة', s:[
@@ -188,7 +148,7 @@ route({path:'/guide', key:'guide', nav:true, group:'الرئيسية', icon:'flo
         <div class="bx"><b>Firebase (خطة Spark المجانية)</b>Authentication · Firestore + Security Rules · Hosting على <span class="mono">PROJECT_ID.web.app</span></div><div class="ar">⟵</div>
         <div class="bx"><b>أدوات محلية موثوقة</b>إنشاء المالك والموظفين، النسخ الاحتياطي والاستعادة، إلغاء الجلسات (Admin SDK على جهاز المالك)</div></div>
         <div class="mt">${UI.note('بدون Blaze، بدون بطاقة ائتمان، بدون Cloud Functions أو Cloud Storage. الصور تُضغط في المتصفح وتُحفظ صغيرة داخل Firestore.','g')}</div>`)}
-      ${UI.card('حدود الخطة المجانية (للشفافية)', `<ul style="margin:0;padding-inline-start:18px;line-height:1.9;font-size:13px"><li>Firestore: نحو 50,000 قراءة و20,000 كتابة يوميًا و1 GiB تخزين — كافية لمحل واحد مع تصميم موفّر.</li><li>الإشعارات والمتصفح مغلق تحتاج مُرسلًا موثوقًا: مُعطّلة حاليًا، والإشعارات داخل التطبيق تعمل.</li><li>Apple Wallet / Google Wallet / Live Activities: مُجهّزة كواجهات مستقبلية وتتطلب حسابات مطوّر — البديل المجاني بطاقة PWA.</li><li>رسائل SMS للتحقق مدفوعة — لا نستخدمها، ورقم الهاتف لا يُعتبر هوية موثّقة.</li><li>واتساب: روابط wa.me مجانية والإرسال يدوي من الموظف.</li></ul>`)}
+      ${UI.card('حدود الخطة المجانية (للشفافية)', `<ul style="margin:0;padding-inline-start:18px;line-height:1.9;font-size:13px"><li>Firestore: نحو 50,000 قراءة و20,000 كتابة يوميًا و1 GiB تخزين — كافية لمحل واحد مع تصميم موفّر.</li><li>الإشعارات والمتصفح مغلق تحتاج مُرسلًا موثوقًا: مُعطّلة حاليًا، والإشعارات داخل التطبيق تعمل.</li><li>Apple Wallet / Google Wallet / Live Activities: مُجهّزة كواجهات مستقبلية وتتطلب حسابات مطوّر — البديل المجاني بطاقة PWA.</li><li>رسائل SMS للتحقق مدفوعة — لا نستخدمها، ورقم الهاتف لا يُعتبر هوية موثّقة.</li><li>واتساب: روابط wa.me مجانية والإرسال يدوي من الموظف.</li><li><b>لا يوجد دفع إلكتروني إطلاقًا</b> (لا Stripe ولا PayPal ولا ثواني ولا Apple Pay/Google Pay): كل المبالغ تُستلم داخل المحل وتُسجّل يدويًا، ولا تُخزَّن أي بيانات بطاقات.</li><li><b>الإيجار داخلي فقط:</b> لا يحجز الزبون ولا يختار تواريخ عبر الموقع.</li></ul>`)}
     </div>
     <div class="card mt"><div class="card-h"><h3>فهرس الشاشات (${ROUTES.filter(r=>r.nav||r.index).length})</h3></div>${UI.table('guide-idx',[{h:'الشاشة',v:r=>`<a href="#${r.path}">${r.title}</a>`},{h:'المسار',v:r=>`<span class="mono small">${r.path}</span>`},{h:'المجموعة',v:r=>r.group||'—'},{h:'الصلاحية',v:r=>r.public?UI.badge('عامة للزبون','b-info'):r.perm?`<code class="mono small">${[].concat(r.perm)[0]}</code>`:UI.badge('كل الموظفين','b-mute')},{h:'متاحة لك',v:r=>r.public||!r.perm||Auth.can(r.perm)?UI.badge('نعم','b-good'):UI.badge('لا','b-bad')}],ROUTES.filter(r=>r.nav||r.index),{size:60})}</div>`; },
 });

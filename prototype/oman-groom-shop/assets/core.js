@@ -102,7 +102,20 @@ const ORN = (sz=26, cls='') => `<svg width="${sz}" height="${sz}" class="${cls}"
 const KEY = 'ogs-demo-v3';
 let S;
 const Store = {
-  load(){ try{ S = JSON.parse(LS.getItem(KEY)); }catch(e){ S=null; } if(!S || S.v!==3){ S = seedBase(); Store.save(true); seedToday(); Store.save(true); } },
+  load(){ try{ S = JSON.parse(LS.getItem(KEY)); }catch(e){ S=null; } if(!S || ![3,4].includes(S.v)){ S = seedBase(); Store.save(true); seedToday(); Store.save(true); } if(S.v===3){ Store.migrate3to4(); Store.save(true); } },
+  /* ترحيل آمن من الإصدار 1.0 إلى 1.1 — لا يُحذف أي سجل */
+  migrate3to4(){
+    const ren={'rentals.create':'rentals.reservations.create','rentals.view':'rentals.reservations.view','rentals.cancel.request':'rentals.reservations.cancel.request','rentals.cancel.approve':'rentals.reservations.cancel.approve'}; const mp=a=>(a||[]).map(k=>ren[k]||k);
+    S.users.forEach(u=>{ u.allow=mp(u.allow); u.deny=mp(u.deny); }); (S.customRoles||[]).forEach(r=>r.perms=mp(r.perms));
+    S.rentals.forEach(r=>{ r.status={DELIVERED:'RENTED',PARTIAL_RETURN:'PARTIALLY_RETURNED'}[r.status]||r.status; r.createdBy=r.createdBy||r.uid; r.discount=r.discount||0; r.gross=r.gross||r.charges; });
+    S.sales.forEach(x=>x.createdBy=x.createdBy||x.uid);
+    const owner=S.users.find(u=>u.role==='SUPER_ADMIN'); S.notificationReadStates={};
+    S.notifications=S.notifications.map(n=>{ if(n.createdAt) return n; const role=['OWNER','MANAGERS','ALL'].includes(n.to); if(n.read&&owner) S.notificationReadStates[n.id+'|'+owner.id]=n.ts;
+      return {id:n.id, recipientRole:role?n.to:null, recipientUserId:role?null:n.to, category:({approval:'APPROVALS',closing:'DAILY_CLOSING',security:'SECURITY',stock:'INVENTORY',loyalty:'LOYALTY'})[n.kind]||'FINANCE', eventType:'LEGACY_'+String(n.kind||'info').toUpperCase(), titleAr:n.title, titleEn:'', messageAr:n.body, messageEn:'', link:n.link, createdAt:n.ts, priority:'normal', deliveryStatus:'IN_APP', idempotencyKey:n.dedupe||n.id, legacy:true}; });
+    S.rentalEvents=S.rentalEvents||[]; S.reportArchive=S.reportArchive||[]; S.ownerActivity=S.ownerActivity||[]; S.counters.RPT=S.counters.RPT||0; S.counters.EVT=S.counters.EVT||0;
+    S.integrations.fcmLocal={status:'DISABLED'}; S.integrations.onlinePayments={status:'NOT_USED_BY_DESIGN'};
+    S.v=4; S.migratedFrom=3; S.migratedAt=Core.now();
+  },
   save(silent){ try{ LS.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!silent) UI.toast('تجاوزت مساحة التخزين المحلية للمتصفح — احذف صورًا كبيرة (يماثل حدود الحصة المجانية)', true); } },
   reset(){ LS.removeItem(KEY); LS.removeItem('ogs-device'); location.hash='#/login'; location.reload(); },
   next(k, prefix, pad=6){ S.counters[k]=(S.counters[k]||0)+1; return prefix+String(S.counters[k]).padStart(pad,'0'); },
@@ -123,7 +136,7 @@ const Auth = {
 /* ---------- واجهة: أدوات عامة ---------- */
 const UI = {
   toast(t, err=false){ const el=$('#toast'); el.className='toast'+(err?' err':''); el.innerHTML=ic(err?'alert':'check',16)+'<span>'+esc(t)+'</span>'; hydrate(el); requestAnimationFrame(()=>el.classList.add('on')); clearTimeout(el._t); el._t=setTimeout(()=>el.classList.remove('on'), err?4200:2600); },
-  try(fn, ok){ try{ const r=fn(); Store.save(); if(ok) UI.toast(typeof ok==='function'?ok(r):ok); App.refresh(); return r; }catch(e){ console.warn(e); UI.toast(e.message, true); return null; } },
+  try(fn, ok){ try{ const r=D.tx(fn); Store.save(); if(ok) UI.toast(typeof ok==='function'?ok(r):ok); App.refresh(); return r; }catch(e){ console.warn(e); UI.toast(e.message, true); return null; } },
   modal(html, wide=false){ const m=$('#modal'); m.innerHTML=`<div class="box ${wide?'wide':''}">${html}</div>`; m.classList.add('on'); hydrate(m); const f=$('input,select,textarea',m); if(f) setTimeout(()=>f.focus(),50); },
   close(){ $('#modal').classList.remove('on'); },
   mh(title, sub=''){ return `<div class="mh"><div><h3>${title}</h3>${sub?`<div class="muted small">${sub}</div>`:''}</div><span class="sp"></span><button class="ibtn" onclick="UI.close()" aria-label="إغلاق">${ic('x',16)}</button></div>`; },
@@ -174,7 +187,9 @@ const App = {
   cur:null, params:{},
   match(hash){ const path=(hash||'').replace(/^#/,'')||'/login'; for(const r of ROUTES){ const ks=[]; const re=new RegExp('^'+r.path.replace(/:(\w+)/g,(_,k)=>{ks.push(k);return '([^/]+)';})+'$'); const m=path.match(re); if(m){ const p={}; ks.forEach((k,i)=>p[k]=decodeURIComponent(m[i+1])); return {r,p,path}; } } return null; },
   go(path){ location.hash = '#'+path; },
-  start(){ Store.load(); App.applyBrand(); window.addEventListener('hashchange',()=>App.render()); App.render(); Idle.start(); setInterval(()=>{ if(App.cur && App.cur.live) App.refresh(true); },30000); },
+  start(){ Store.load(); App.sysScan(); setInterval(App.sysScan,60000); App.applyBrand(); window.addEventListener('hashchange',()=>App.render()); App.render(); Idle.start(); setInterval(()=>{ if(App.cur && App.cur.live) App.refresh(true); },30000); },
+  /* فحوص آلية للنظام (المتأخرات) — معاملة ذرّية مثل أي عملية أخرى */
+  sysScan(){ try{ if(D.tx(()=>D.scanOverdue())){ Store.save(); App.cur&&App.refresh(true); } }catch(e){ console.warn(e); } },
   applyBrand(){ const b=S.settings.brand, r=document.documentElement.style; r.setProperty('--primary',b.primary); r.setProperty('--gold',b.gold); document.title=(S.settings.shopName||'نظام إدارة محل العريس')+' — نموذج أولي'; },
   render(){
     const m = App.match(location.hash) || App.match('#/dashboard');
@@ -191,11 +206,11 @@ const App = {
   overlays(){ return `<div class="modal" id="modal" onclick="if(event.target===this)UI.close()"></div><div class="scrim" id="scrim" onclick="Help.close()"></div><aside class="drawer" id="drawer" aria-label="كيف تعمل"></aside><div class="toast" id="toast"></div>`; },
   shell(content){
     const me=Auth.me(); const r=App.cur;
-    const ORDER=['الرئيسية','المبيعات','الإيجار','المخزون','المصر والطابور','الولاء والهدايا','المالية','الصندوق','التقارير','الموظفون','الرقابة','النظام'];
+    const ORDER=['الرئيسية','المالك','المبيعات','الإيجار','المخزون','المصر والطابور','الولاء والهدايا','المالية','الصندوق','التقارير','الموظفون','الرقابة','النظام'];
     const groups=[]; ROUTES.filter(x=>x.nav && !x.public && (!x.perm||Auth.can(x.perm))).forEach(x=>{ let g=groups.find(g=>g.n===x.group); if(!g){g={n:x.group,items:[]};groups.push(g);} g.items.push(x); });
     groups.sort((a,b)=>ORDER.indexOf(a.n)-ORDER.indexOf(b.n));
     const pub=[['/queue/join','qr','الانضمام للطابور'],['/queue/track','clock','متابعة الدور'],['/loyalty/register','user','التسجيل في الولاء'],['/loyalty/card','star','بطاقة الولاء'],['/display/queue','tv','شاشة التلفاز']];
-    const unread = S.notifications.filter(n=>!n.read && (n.to==='ALL' || n.to===me.id || (n.to==='OWNER' && me.role==='SUPER_ADMIN') || (n.to==='MANAGERS' && Auth.can('register.variance.approve')))).length;
+    const unread = Ntf.list(me).filter(n=>!Ntf.isRead(n,me)).length; if(App._unread!=null && unread>App._unread && Auth.can('owner.notifications.view') && typeof CPage!=='undefined') CPage.beep(); App._unread=unread;
     const day=Fin.curDay(); const dayB = !day? UI.badge('لم يُفتح يوم العمل','b-mute') : day.status==='OPEN'?UI.badge('المحل مفتوح','b-good'):day.status==='CLOSING_PENDING'?UI.badge('بانتظار اعتماد الإقفال','b-warn'):UI.badge('مُقفل','b-mute');
     const pill = k => k==='queue' ? S.queue.filter(q=>q.status==='WAITING').length : k==='approvals' ? S.approvals.filter(a=>a.status==='PENDING').length : 0;
     document.body.innerHTML = `
@@ -212,7 +227,7 @@ const App = {
           ${r&&r.help?`<button class="helpbtn" onclick="Help.open()">${ic('help',16)}كيف تعمل هذه الشاشة؟</button>`:'<span class="sp"></span>'}
           <span class="dayst">${dayB}</span>
           <button class="ibtn" title="الوضع الداكن" onclick="App.theme()">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
-          ${Auth.can('dashboard.view')||true?`<a class="ibtn" href="#/notifications" title="الإشعارات">${ic('bell')}${unread?`<span class="dot">${unread}</span>`:''}</a>`:''}
+          ${true?`<a class="ibtn" href="#${Auth.can('owner.notifications.view')?'/owner/notifications':'/notifications'}" title="الإشعارات">${ic('bell')}${unread?`<span class="dot">${unread}</span>`:''}</a>`:''}
           <div class="user" onclick="App.userMenu()"><div class="av">${esc(me.name[0])}</div><div><b style="font-size:13px">${esc(me.name)}</b><small>${Auth.roleOf(me).n} · ${me.role}</small></div></div>
         </header>
         <div id="view">${content}</div>
@@ -226,6 +241,15 @@ const App = {
     <div class="mf"><a class="btn" href="#/attendance" onclick="UI.close()">${ic('clock',16)}الحضور</a><button class="btn pri" onclick="UI.close();Auth.logout()">${ic('logout',16)}تسجيل الخروج</button></div>`); },
 };
 Auth.logout = function(reason){ if(S.session){ D.log('AUTH_LOGOUT','user',S.session.uid, reason||''); } S.session=null; Store.save(); location.hash='#/login'; if(reason) setTimeout(()=>UI.toast(reason,true),100); };
+
+/* قراءة الإشعارات: حالة القراءة منفصلة عن محتوى الإشعار الثابت */
+const Ntf = {
+  vis(n, u=Auth.me()){ if(!u) return false; if(n.recipientUserId) return n.recipientUserId===u.id; const r=n.recipientRole; if(r==='ALL') return true; if(r==='OWNER') return u.role==='SUPER_ADMIN'||Auth.can('owner.notifications.view',u); if(r==='MANAGERS') return Auth.can('register.variance.approve',u); return false; },
+  list(u=Auth.me()){ return S.notifications.filter(n=>Ntf.vis(n,u)); },
+  isRead(n, u=Auth.me()){ return !!S.notificationReadStates[n.id+'|'+u.id]; },
+  mark(id){ const u=Auth.me(); const n=S.notifications.find(x=>x.id===id)||ERR('غير موجود'); if(!Ntf.vis(n,u)) ERR('غير مصرح'); if(n.recipientRole==='OWNER') Auth.need('owner.notifications.read'); S.notificationReadStates[id+'|'+u.id]=Core.now(); },
+  markAll(ids){ const u=Auth.me(); ids.forEach(id=>{ const n=S.notifications.find(x=>x.id===id); if(n && !(n.recipientRole==='OWNER' && !Auth.can('owner.notifications.read'))) S.notificationReadStates[id+'|'+u.id]=Core.now(); }); },
+};
 
 /* خروج تلقائي عند الخمول */
 const Idle = { last:Date.now(), start(){ ['click','keydown','mousemove','touchstart'].forEach(e=>window.addEventListener(e,()=>Idle.last=Date.now(),{passive:true})); setInterval(()=>{ if(S.session && App.cur && !App.cur.public && Date.now()-Idle.last > S.settings.inactivityMinutes*60000) Auth.logout('تم تسجيل الخروج تلقائيًا بسبب عدم النشاط'); },20000); } };
