@@ -102,7 +102,7 @@ const ORN = (sz=26, cls='') => `<svg width="${sz}" height="${sz}" class="${cls}"
 const KEY = 'ogs-demo-v3';
 let S;
 const Store = {
-  load(){ try{ S = JSON.parse(LS.getItem(KEY)); }catch(e){ S=null; } if(!S || ![3,4].includes(S.v)){ S = seedBase(); Store.save(true); seedToday(); Store.save(true); } if(S.v===3){ Store.migrate3to4(); Store.save(true); } },
+  load(){ try{ S = JSON.parse(LS.getItem(KEY)); }catch(e){ S=null; } if(!S || ![3,4].includes(S.v)){ S = seedBase(); Store.save(true); seedToday(); Store.save(true); } if(S.v===3){ Store.migrate3to4(); Store.save(true); } const o=S.users.find(u=>u.id==='u0'&&u.name==='المالك'); if(o){ o.name='صاحب المحل'; Store.save(true); } },
   /* ترحيل آمن من الإصدار 1.0 إلى 1.1 — لا يُحذف أي سجل */
   migrate3to4(){
     const ren={'rentals.create':'rentals.reservations.create','rentals.view':'rentals.reservations.view','rentals.cancel.request':'rentals.reservations.cancel.request','rentals.cancel.approve':'rentals.reservations.cancel.approve'}; const mp=a=>(a||[]).map(k=>ren[k]||k);
@@ -117,7 +117,7 @@ const Store = {
     S.v=4; S.migratedFrom=3; S.migratedAt=Core.now();
   },
   save(silent){ try{ LS.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!silent) UI.toast('تجاوزت مساحة التخزين المحلية للمتصفح — احذف صورًا كبيرة (يماثل حدود الحصة المجانية)', true); } },
-  reset(){ LS.removeItem(KEY); LS.removeItem('ogs-device'); location.hash='#/login'; location.reload(); },
+  reset(){ LS.removeItem(KEY); LS.removeItem('ogs-device'); location.hash='#/welcome'; location.reload(); },
   next(k, prefix, pad=6){ S.counters[k]=(S.counters[k]||0)+1; return prefix+String(S.counters[k]).padStart(pad,'0'); },
 };
 /* تحديث فوري بين النوافذ — يحاكي مستمعات Firestore الآنية */
@@ -185,23 +185,23 @@ const U = {};
 const App = {
   ui(key, def={}){ if(!U[key]) U[key]={...def}; return U[key]; },
   cur:null, params:{},
-  match(hash){ const path=(hash||'').replace(/^#/,'')||'/login'; for(const r of ROUTES){ const ks=[]; const re=new RegExp('^'+r.path.replace(/:(\w+)/g,(_,k)=>{ks.push(k);return '([^/]+)';})+'$'); const m=path.match(re); if(m){ const p={}; ks.forEach((k,i)=>p[k]=decodeURIComponent(m[i+1])); return {r,p,path}; } } return null; },
+  match(hash){ const path=(hash||'').replace(/^#/,'')||'/welcome'; for(const r of ROUTES){ const ks=[]; const re=new RegExp('^'+r.path.replace(/:(\w+)/g,(_,k)=>{ks.push(k);return '([^/]+)';})+'$'); const m=path.match(re); if(m){ const p={}; ks.forEach((k,i)=>p[k]=decodeURIComponent(m[i+1])); return {r,p,path}; } } return null; },
   go(path){ location.hash = '#'+path; },
-  start(){ Store.load(); App.sysScan(); setInterval(App.sysScan,60000); App.applyBrand(); window.addEventListener('hashchange',()=>App.render()); App.render(); Idle.start(); setInterval(()=>{ if(App.cur && App.cur.live) App.refresh(true); },30000); },
+  start(){ Store.load(); App.sysScan(); setInterval(App.sysScan,60000); Pres.apply(); App.applyBrand(); window.addEventListener('hashchange',()=>App.render()); App.render(); Idle.start(); setInterval(()=>{ if(App.cur && App.cur.live) App.refresh(true); },30000); },
   /* فحوص آلية للنظام (المتأخرات) — معاملة ذرّية مثل أي عملية أخرى */
   sysScan(){ try{ if(D.tx(()=>D.scanOverdue())){ Store.save(); App.cur&&App.refresh(true); } }catch(e){ console.warn(e); } },
-  applyBrand(){ const b=S.settings.brand, r=document.documentElement.style; r.setProperty('--primary',b.primary); r.setProperty('--gold',b.gold); document.title=(S.settings.shopName||'نظام إدارة محل العريس')+' — نموذج أولي'; },
+  applyBrand(){ const b=S.settings.brand, r=document.documentElement.style; r.setProperty('--primary',b.primary); r.setProperty('--gold',b.gold); document.title=(S.settings.shopName?S.settings.shopName+' — ':'')+'نظام إدارة محل العريس العُماني'; },
   render(){
     const m = App.match(location.hash) || App.match('#/dashboard');
     const me = Auth.me();
     if (!m.r.public && !me) { location.hash='#/login'; return; }
     if (me && me.status!=='ACTIVE'){ S.session=null; Store.save(); UI.toast('الحساب موقوف — تم تسجيل الخروج',true); location.hash='#/login'; return; }
-    if (!m.r.public && m.r.perm && !Auth.can(m.r.perm)) { App.cur=m.r; App.params=m.p; App.shell(`<div class="card" style="max-width:560px;margin:40px auto">${UI.empty('ليست لديك صلاحية لفتح هذه الصفحة. الصلاحية المطلوبة: <code>'+[].concat(m.r.perm).join(' أو ')+'</code><br><br>في النظام الفعلي ترفض قواعد أمان Firestore القراءة أيضًا — إخفاء الصفحة ليس هو الحماية الوحيدة.','lock')}</div>`); return; }
+    if (!m.r.public && m.r.perm && !Auth.can(m.r.perm)) { App.cur=m.r; App.params=m.p; App.shell(`<div class="card" style="max-width:560px;margin:40px auto">${UI.empty('ليست لديك صلاحية لفتح هذه الصفحة. الصلاحية المطلوبة: «'+[].concat(m.r.perm).map(k=>PERM_LABEL[k]||k).join('» أو «')+'»<br><br>في النظام الفعلي ترفض قواعد أمان Firestore القراءة أيضًا — إخفاء الصفحة ليس هو الحماية الوحيدة.','lock')}</div>`); return; }
     App.cur = m.r; App.params = m.p; App.path=m.path;
     if (m.r.bare) { document.body.innerHTML = `<div id="bare">${m.r.render(m.p)}</div>${App.overlays()}`; hydrate(); m.r.mount && m.r.mount(m.p); return; }
     App.shell(m.r.render(m.p)); m.r.mount && m.r.mount(m.p);
   },
-  refresh(soft){ if(!App.cur) return; if(soft && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('#modal.on')) return; const y=window.scrollY; const mm=$('#modal.on'); App.render(); window.scrollTo(0,y); if(mm && !soft){} },
+  refresh(soft){ Pres.apply(); if(!App.cur) return; if(soft && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && $('#modal.on')) return; const y=window.scrollY; const mm=$('#modal.on'); App.render(); window.scrollTo(0,y); if(mm && !soft){} },
   refreshKeepFocus(){ const a=document.activeElement; const id=a&&a.id, pos=a&&a.selectionStart; App.refresh(); if(id){ const el=document.getElementById(id); if(el){ el.focus(); try{el.setSelectionRange(pos,pos);}catch(e){} } } },
   overlays(){ return `<div class="modal" id="modal" onclick="if(event.target===this)UI.close()"></div><div class="scrim" id="scrim" onclick="Help.close()"></div><aside class="drawer" id="drawer" aria-label="كيف تعمل"></aside><div class="toast" id="toast"></div>`; },
   shell(content){
@@ -214,7 +214,7 @@ const App = {
     const day=Fin.curDay(); const dayB = !day? UI.badge('لم يُفتح يوم العمل','b-mute') : day.status==='OPEN'?UI.badge('المحل مفتوح','b-good'):day.status==='CLOSING_PENDING'?UI.badge('بانتظار اعتماد الإقفال','b-warn'):UI.badge('مُقفل','b-mute');
     const pill = k => k==='queue' ? S.queue.filter(q=>q.status==='WAITING').length : k==='approvals' ? S.approvals.filter(a=>a.status==='PENDING').length : 0;
     document.body.innerHTML = `
-    <div class="demo">نموذج أولي تفاعلي — البيانات توضيحية ومحفوظة في متصفحك فقط <button onclick="UI.confirm('إعادة ضبط البيانات','سيتم حذف كل ما أدخلته والعودة للبيانات التوضيحية الأصلية.','إعادة الضبط',Store.reset,true)">إعادة ضبط البيانات</button></div>
+    <div class="demo"><span class="demo-dot"></span>نسخة عرض تجريبية · جميع البيانات توضيحية <a href="#/welcome">عن النظام</a></div>
     <div class="shell">
       <aside class="side">
         <div class="brand">${UI.logo(42)}<div><b>${UI.shopName()}</b><small>${S.settings.shopName?'نظام الإدارة':'يُضاف الاسم والشعار من الإعدادات'}</small></div></div>
@@ -223,12 +223,12 @@ const App = {
       <main>
         <div class="mobile-nav"><select onchange="App.go(this.value)">${groups.map(g=>`<optgroup label="${g.n}">${g.items.map(x=>`<option value="${x.path}" ${r&&r.key===x.key?'selected':''}>${x.title}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <header class="top">
-          <div style="min-width:0"><h1>${r?r.title:''}</h1><div class="sub">${r&&r.sub?r.sub:''} <span class="route">${esc(App.path||'')}</span></div></div>
+          <div style="min-width:0"><h1>${r?r.title:''}</h1><div class="sub">${r&&r.sub?r.sub:''} ${Pres.on()?'':`<span class="route">${esc(App.path||'')}</span>`}</div></div>
           ${r&&r.help?`<button class="helpbtn" onclick="Help.open()">${ic('help',16)}كيف تعمل هذه الشاشة؟</button>`:'<span class="sp"></span>'}
           <span class="dayst">${dayB}</span>
           <button class="ibtn" title="الوضع الداكن" onclick="App.theme()">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
           ${true?`<a class="ibtn" href="#${Auth.can('owner.notifications.view')?'/owner/notifications':'/notifications'}" title="الإشعارات">${ic('bell')}${unread?`<span class="dot">${unread}</span>`:''}</a>`:''}
-          <div class="user" onclick="App.userMenu()"><div class="av">${esc(me.name[0])}</div><div><b style="font-size:13px">${esc(me.name)}</b><small>${Auth.roleOf(me).n} · ${me.role}</small></div></div>
+          <div class="user" onclick="App.userMenu()"><div class="av">${esc(me.name[0])}</div><div><b style="font-size:13px">${esc(me.name)}</b><small>${Auth.roleOf(me).n}${Pres.on()?'':' · '+me.role}</small></div></div>
         </header>
         <div id="view">${content}</div>
       </main>
@@ -236,8 +236,9 @@ const App = {
     hydrate();
   },
   theme(){ const h=document.documentElement; h.dataset.theme = h.dataset.theme==='dark'?'light':'dark'; LS.setItem('ogs-theme',h.dataset.theme); App.refresh(); },
-  userMenu(){ const me=Auth.me(); UI.modal(UI.mh('الحساب الحالي', esc(me.email))+`<div class="mb2"><dl class="kv"><dt>الاسم</dt><dd>${esc(me.name)}</dd><dt>الدور</dt><dd>${Auth.roleOf(me).n} <code class="mono small">${me.role}</code></dd><dt>الصلاحيات الفعّالة</dt><dd class="num">${Auth.perms(me).size} / ${ALL_PERMS.length}</dd><dt>معرّف الجهاز</dt><dd class="mono small">${esc(S.session.deviceId)}</dd><dt>تسجيل خروج تلقائي</dt><dd>بعد ${S.settings.inactivityMinutes} دقيقة خمول</dd></dl>
-    ${UI.note('للتجربة: سجّل خروجًا ثم ادخل بدور آخر لترى كيف تتغير القوائم والأزرار حسب الصلاحيات، وكيف تمنع قواعد العمل الموافقة الذاتية.')}</div>
+  userMenu(){ const me=Auth.me(); UI.modal(UI.mh('الحساب الحالي', esc(me.email))+`<div class="mb2"><dl class="kv"><dt>الاسم</dt><dd>${esc(me.name)}</dd><dt>الدور</dt><dd>${Auth.roleOf(me).n}</dd><dt>الصلاحيات</dt><dd class="num">${Auth.perms(me).size} من ${ALL_PERMS.length}</dd>${Pres.on()?'':`<dt>معرّف الجهاز</dt><dd class="mono small">${esc(S.session.deviceId)}</dd>`}<dt>تسجيل خروج تلقائي</dt><dd>بعد ${S.settings.inactivityMinutes} دقيقة خمول</dd></dl>
+    ${UI.note('للتجربة: سجّل خروجًا ثم ادخل بدور آخر لترى كيف تتغير القوائم والأزرار حسب صلاحيات كل موظف.')}
+    <div class="row wrap mt" style="gap:8px"><button class="btn sm" onclick="Pres.toggle()">${ic('settings',14)}${Pres.on()?'إظهار التفاصيل التقنية (للمطوّرين)':'إخفاء التفاصيل التقنية'}</button><button class="btn sm" onclick="UI.confirm('إعادة ضبط البيانات التجريبية','سيتم حذف كل ما أدخلته والعودة للبيانات التوضيحية الأصلية.','إعادة الضبط',Store.reset,true)">${ic('refresh',14)}إعادة ضبط البيانات التجريبية</button></div></div>
     <div class="mf"><a class="btn" href="#/attendance" onclick="UI.close()">${ic('clock',16)}الحضور</a><button class="btn pri" onclick="UI.close();Auth.logout()">${ic('logout',16)}تسجيل الخروج</button></div>`); },
 };
 Auth.logout = function(reason){ if(S.session){ D.log('AUTH_LOGOUT','user',S.session.uid, reason||''); } S.session=null; Store.save(); location.hash='#/login'; if(reason) setTimeout(()=>UI.toast(reason,true),100); };
@@ -254,17 +255,31 @@ const Ntf = {
 /* خروج تلقائي عند الخمول */
 const Idle = { last:Date.now(), start(){ ['click','keydown','mousemove','touchstart'].forEach(e=>window.addEventListener(e,()=>Idle.last=Date.now(),{passive:true})); setInterval(()=>{ if(S.session && App.cur && !App.cur.public && Date.now()-Idle.last > S.settings.inactivityMinutes*60000) Auth.logout('تم تسجيل الخروج تلقائيًا بسبب عدم النشاط'); },20000); } };
 
+/* ---------- وضع العرض: يُخفي التفاصيل التقنية عن الزبون (مسارات، أكواد صلاحيات، أسماء مجموعات) ---------- */
+const Pres = {
+  on(){ return LS.getItem('ogs-tech')!=='1'; },
+  toggle(){ LS.setItem('ogs-tech', Pres.on()?'1':'0'); UI.close(); App.refresh(); UI.toast(Pres.on()?'أُخفيت التفاصيل التقنية':'تظهر التفاصيل التقنية للمطوّرين'); },
+  apply(){ document.body.classList.toggle('pres', Pres.on()); },
+  /* استبدال أكواد الصلاحيات داخل النصوص بأسمائها العربية */
+  txt(s){ return Pres.on() ? String(s).replace(/<code>([\w.]+)<\/code>/g,(m,k)=>PERM_LABEL[k]?'«'+PERM_LABEL[k]+'»':m) : s; },
+};
+const KEY_AR = {delta:'التغيير',pid:'المنتج',v:'المبلغ',m:'طريقة الدفع',recId:'السجل',field:'الحقل',value:'القيمة',variance:'الفروقات',qty:'الكمية',in:'وقت الحضور',out:'وقت الانصراف',cash:'النقد',card:'البطاقة',bank:'التحويل',allow:'منح',deny:'منع'};
+/* عرض القيم بشكل مقروء بدل JSON */
+const fmtVal = (o, k) => { if(o==null||o==='') return '—'; if(typeof o==='object') return Object.entries(o).map(([kk,v])=>`${KEY_AR[kk]||kk}: ${fmtVal(v,kk)}`).join(' · ');
+  if(k==='pid') return esc((S.products.find(p=>p.id===o)||{}).nameAr||o); if(k==='m') return PAY_METHODS[o]||o; if(['v','cash','card','bank'].includes(k)) return omr(o)+' ر.ع';
+  if(k==='field') return ({in:'الحضور',out:'الانصراف'})[o]||o; if(['value','in','out'].includes(k) && /^\d{4}-/.test(o)) return Core.dt(o); if(k==='delta') return (o>0?'+':'')+o; return esc(o); };
+
 /* ---------- لوحة «كيف تعمل» ---------- */
 const Help = {
   open(){ const r=App.cur; if(!r||!r.help) return; const h=r.help; const d=$('#drawer');
     d.innerHTML = `<div class="dh"><span style="position:absolute;inset-inline-end:-30px;top:-30px;opacity:.15;color:var(--gold)">${ORN(140)}</span><small>كيف تعمل هذه الشاشة</small><h3 style="margin:4px 0 0;font-size:18px">${r.title}</h3><div style="color:#CFC8B6;font-size:12.5px;margin-top:6px">${h.what||''}</div><button class="ibtn" style="position:absolute;top:14px;inset-inline-end:14px;background:transparent;border-color:rgba(255,255,255,.2);color:#fff" onclick="Help.close()">${ic('x',16)}</button></div>
     <div class="db">
-      ${h.steps?`<h4>خطوات العمل</h4><ol>${h.steps.map(s=>`<li>${s}</li>`).join('')}</ol>`:''}
-      ${h.rules?`<h4>قواعد يفرضها النظام</h4><ul>${h.rules.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}
-      ${h.perms?`<h4>الصلاحيات المرتبطة</h4><div class="row wrap" style="gap:6px">${h.perms.map(p=>`<code title="${esc(PERM_LABEL[p]||'')}">${p}</code>`).join('')}</div>`:''}
-      ${h.data?`<h4>أين تُحفظ البيانات (Firestore)</h4><div class="row wrap" style="gap:6px">${h.data.map(p=>`<code>${p}</code>`).join('')}</div>`:''}
-      ${h.limits?`<h4>حدود الخطة المجانية / ملاحظات</h4><ul>${h.limits.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}
-      ${h.try?`<h4>جرّب الآن</h4><ul>${h.try.map(s=>`<li>${s}</li>`).join('')}</ul>`:''}
+      ${h.steps?`<h4>خطوات العمل</h4><ol>${h.steps.map(s=>`<li>${Pres.txt(s)}</li>`).join('')}</ol>`:''}
+      ${h.rules?`<h4>ما يضمنه النظام</h4><ul>${h.rules.map(s=>`<li>${Pres.txt(s)}</li>`).join('')}</ul>`:''}
+      ${h.perms?`<h4>من يستطيع استخدامها</h4><div class="row wrap" style="gap:6px">${h.perms.map(p=>Pres.on()?`<span class="badge b-mute">${esc(PERM_LABEL[p]||p)}</span>`:`<code title="${esc(PERM_LABEL[p]||'')}">${p}</code>`).join('')}</div><div class="faint small" style="margin-top:6px">يحدد المالك لكل موظف هذه الصلاحيات من شاشة «الصلاحيات الدقيقة».</div>`:''}
+      ${h.limits?`<h4>ملاحظات</h4><ul>${h.limits.map(s=>`<li>${Pres.txt(s)}</li>`).join('')}</ul>`:''}
+      ${h.try?`<h4>جرّب الآن</h4><ul>${h.try.map(s=>`<li>${Pres.txt(s)}</li>`).join('')}</ul>`:''}
+      ${h.data&&!Pres.on()?`<h4>أين تُحفظ البيانات (Firestore)</h4><div class="row wrap" style="gap:6px">${h.data.map(p=>`<code>${p}</code>`).join('')}</div>`:''}
     </div>`;
     hydrate(d); d.classList.add('on'); $('#scrim').classList.add('on'); },
   close(){ $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); },

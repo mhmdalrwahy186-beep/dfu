@@ -21,6 +21,8 @@ const APPROVAL_TYPES = {
   EXPENSE_APPROVAL: {n:'مصروف كبير', perm:'finance.expenses.edit', req:'finance.expenses.create'},
   SALARY_ADJUST:    {n:'تعديل راتب', perm:'finance.salaries.manage', req:'finance.salaries.view'},
 };
+/* وصف مقروء للعنصر المرتبط بالطلب بدل المعرّف الداخلي */
+const refLabel = a => ({INVENTORY_ADJUST:()=>(S.products.find(p=>p.id===a.ref)||{}).nameAr, LOYALTY_REVERSE:()=>{ const st=S.loyaltyStamps.find(x=>x.id===a.ref); return st?'ختم '+st.n+' · '+st.card:null; }, ATTENDANCE_CORRECT:()=>{ const r=S.attendance.find(x=>x.id===a.ref); return r?'حضور '+Auth.name(r.uid)+' · '+r.day:null; }, DAY_REOPEN:()=>'يوم العمل '+String(a.ref).split('_')[0], SALARY_ADJUST:()=>{ const s=S.salaries.find(x=>x.id===a.ref); return s?'راتب '+Auth.name(s.uid)+' · '+s.month:null; }, CLOSING_VARIANCE:()=>'إقفال '+String(a.ref).replace('CLS-','')}[a.type]||(()=>null))() || a.ref;
 const EXPENSE_APPROVAL_LIMIT = 100000; // 100.000 ر.ع
 const RENT_ACTIVE = ['RESERVED','READY_FOR_PICKUP','RENTED','PARTIALLY_RETURNED','OVERDUE'];
 const RENT_ST = {RESERVED:['محجوز','b-info'],READY_FOR_PICKUP:['جاهز للاستلام','b-info'],RENTED:['مؤجَّر (لدى العميل)','b-warn'],PARTIALLY_RETURNED:['إرجاع جزئي','b-warn'],RETURNED:['مُرجع','b-good'],OVERDUE:['متأخر','b-bad'],CANCELLED:['ملغى','b-mute']};
@@ -217,8 +219,8 @@ const D = {
     if(S.approvals.some(a=>a.type===type && a.ref===ref && a.status==='PENDING')) ERR('يوجد طلب معلّق مسبقًا لنفس العنصر');
     if(type==='PAYMENT_REFUND'){ const v=payload.v; D.int(v,'مبلغ الاسترداد'); if(!v) ERR('أدخل مبلغ الاسترداد'); const left=D.refundable(ref); if(v>left) ERR('الاسترداد أكبر من المبلغ المستلم القابل للرد ('+omr(left)+')'); if(!['CASH','CARD_POS','BANK_TRANSFER'].includes(payload.m)) ERR('طريقة رد غير صالحة'); }
     const a={id:Store.next('APR','APR-',4), type, ref, reason:reason.trim(), payload, prev, by:me.id, ts:Core.now(), status:'PENDING'};
-    S.approvals.unshift(a); D.log('APPROVAL_REQUEST','approvalRequest',a.id,T.n+' · '+ref);
-    D.notify('MANAGERS','طلب موافقة جديد',T.n+' — '+ref+' (من '+me.name+')','/approvals','approval');
+    S.approvals.unshift(a); D.log('APPROVAL_REQUEST','approvalRequest',a.id,T.n+' · '+refLabel(a));
+    D.notify('MANAGERS','طلب موافقة جديد',T.n+' — '+refLabel(a)+' (من '+me.name+')','/approvals','approval');
     if(T.inv) D.own('CANCEL_REQUESTED', a.id, {msg:`${T.n} — ${ref} · السبب: ${a.reason}`, link:'/approvals', entityType:'approvalRequest', invoiceNumber:ref, data:{status:'PENDING',approvalId:a.id}});
     return a;
   },

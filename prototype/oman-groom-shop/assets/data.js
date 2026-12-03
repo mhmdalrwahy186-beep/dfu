@@ -61,7 +61,7 @@ function seedBase(){
       displaySound: true,
     },
     users: [
-      {id:'u0', name:'المالك', email:'owner@example.com', role:'SUPER_ADMIN', status:'ACTIVE', allow:[], deny:[], phone:'', salary:0, protected:true},
+      {id:'u0', name:'صاحب المحل', email:'owner@example.com', role:'SUPER_ADMIN', status:'ACTIVE', allow:[], deny:[], phone:'', salary:0, protected:true},
       {id:'u1', name:'سعيد الهنائي', email:'manager@example.com', role:'MANAGER', status:'ACTIVE', allow:[], deny:[], phone:'+968 9100 0001', salary:450000},
       {id:'u2', name:'علي المعمري', email:'accountant@example.com', role:'ACCOUNTANT', status:'ACTIVE', allow:[], deny:[], phone:'+968 9100 0002', salary:400000},
       {id:'u3', name:'محمد الرواحي', email:'sales@example.com', role:'SALESPERSON', status:'ACTIVE', allow:[], deny:[], phone:'+968 9100 0003', salary:330000},

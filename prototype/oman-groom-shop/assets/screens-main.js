@@ -37,31 +37,72 @@ const Charts = {
 };
 
 /* ---------- الدخول ---------- */
+/* ---------- الصفحة التعريفية (أول ما يراه الزبون) ---------- */
+const FEATS = [
+  ['cart','نقطة البيع','بيع سريع بالباركود، ودفع مختلط نقدًا وبالبطاقة والتحويل، وفاتورة عربية وإنجليزية جاهزة للطباعة.','/pos'],
+  ['shirt','إيجار ملابس العريس','بشت وخنجر وسيف ومصر: حجز داخلي، تقويم، منع تعارض الحجوزات، تأمين وتسليم وإرجاع.','/rentals/calendar'],
+  ['users','طابور المصر الموحّد','الزبون يمسح QR وينضم للدور ويتابعه من جواله، وأول مصفف متاح يناديه بالترتيب.','/queue'],
+  ['star','بطاقة ولاء رقمية','خدمتان مدفوعتان والثالثة مجانًا، ببطاقة على جوال الزبون تُختم بمسح QR.','/loyalty/scan'],
+  ['lock','الإقفال اليومي','مطابقة النقد والبطاقة والتحويل كلًا على حدة قبل إغلاق المحل، وأي فرق يحتاج موافقة.','/register/close'],
+  ['bell','إشعارات المالك','كل فاتورة وكل تقرير وكل عملية حساسة تصل للمالك فورًا، مع التفاصيل وروابط الطباعة.','/owner/notifications'],
+  ['shield','صلاحيات وموافقات','حساب لكل موظف بصلاحيات محددة، والعمليات الحساسة تحتاج موافقة شخص آخر.','/permissions'],
+  ['chart','تقارير وأرشيف','تقارير مالية ومخزون وموظفين، تُحفظ في أرشيف ثابت وتُصدّر Excel و PDF.','/owner/reports'],
+];
+route({path:'/welcome', key:'welcome', title:'نظام إدارة محل العريس', public:true, bare:true,
+  render(){ const me=Auth.me(); const name=UI.shopName();
+    return `<div class="wl">
+    <div class="wl-top">${UI.logo(40)}<div><b>${name}</b><div style="color:var(--gold);font-size:12px">نظام إدارة محل العريس العُماني</div></div><span class="sp"></span>
+      <span class="badge hide-m" style="background:rgba(199,166,107,.15);color:var(--gold)">نسخة عرض تجريبية</span>
+      ${me?`<a class="btn gold" href="#/dashboard">العودة للنظام</a>`:`<a class="btn gold" href="#/login">${ic('user',16)}دخول النظام</a>`}</div>
+    <section class="wl-hero"><span class="orn">${ORN(560)}</span><div class="wl-wrap" style="position:relative">
+      <h1>كل ما يحتاجه محل العريس… <span>في نظام واحد</span> يعمل من جوالك.</h1>
+      <p>البيع، وتأجير البشت والخنجر والسيف، وطابور المصر، وبطاقة الولاء، والحسابات اليومية، ومتابعة المحل عن بُعد — بتصميم عربي أنيق يناسب هوية المحل العُمانية.</p>
+      <div class="wl-cta"><button class="btn gold" onclick="Screens.demo('u0','/dashboard')">${ic('dash',16)}جرّب النظام كصاحب المحل</button><button class="btn out" onclick="Screens.demo('u0','/owner')">${ic('phone',16)}شاشة المالك على الجوال</button><a class="btn out" href="#/queue/join">${ic('qr',16)}تجربة الزبون</a></div>
+    </div></section>
+    <div class="wl-strip">${[['45','وحدة في النظام'],['عربي','واجهة من اليمين لليسار'],['جوال · تابلت · كمبيوتر','يعمل على كل الأجهزة'],['0.000 ر.ع','اشتراك شهري للخادم']].map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join('')}</div>
+    <section class="wl-sec"><div class="wl-wrap"><h2>ماذا يقدّم النظام؟</h2><p>اضغط على أي بطاقة لتفتح الشاشة نفسها وتجرّبها.</p>
+      <div class="wl-feat">${FEATS.map(([i,t,d,l])=>`<button class="wl-f" onclick="Screens.demo('u0','${l}')"><div class="ic">${ic(i,22)}</div><b>${t}</b><small>${d}</small><span class="go">شاهد الشاشة ←</span></button>`).join('')}</div></div></section>
+    <section class="wl-sec"><div class="wl-wrap"><h2>لكل شخص واجهته</h2><p>كل موظف يرى فقط ما يخصه، والزبون لا يرى إلا دوره وبطاقته.</p>
+      <div class="wl-roles">
+        <div class="wl-role"><div class="row">${ic('store',20)}<b>صاحب المحل</b></div><small class="muted">كل شيء: المبيعات والأرباح والتقارير والصلاحيات، والإشعارات فورًا على الجوال.</small><button class="btn sm pri" onclick="Screens.demo('u0','/owner')">جرّب</button></div>
+        <div class="wl-role"><div class="row">${ic('cart',20)}<b>الموظفون</b></div><small class="muted">موظف المبيعات للبيع والإيجار، والمصفف للطابور والولاء، والمحاسب للحسابات والإقفال.</small><a class="btn sm" href="#/login">اختر موظفًا</a></div>
+        <div class="wl-role"><div class="row">${ic('phone',20)}<b>الزبون</b></div><small class="muted">ينضم لطابور المصر بمسح QR ويتابع دوره، ويحمل بطاقة الولاء على جواله.</small><div class="row"><a class="btn sm" href="#/queue/join">الطابور</a><a class="btn sm" href="#/loyalty/card">بطاقة الولاء</a><a class="btn sm" href="#/display/queue">شاشة المحل</a></div></div>
+      </div></div></section>
+    <section class="wl-sec"><div class="wl-wrap"><h2>كيف تتصفح هذه النسخة؟</h2><p>دقيقتان تكفيان لرؤية الفكرة كاملة.</p>
+      <div class="wl-steps">${[['ادخل كصاحب المحل','من الزر الذهبي أعلاه، تصل مباشرة للوحة التحكم.'],['اضغط «كيف تعمل هذه الشاشة؟»','زر في أعلى كل صفحة يشرح خطوات العمل وما يضمنه النظام.'],['جرّب عملية كاملة','بِع منتجًا من نقطة البيع، ثم افتح «إشعارات المالك» لترى الفاتورة وصلت.']].map((x,i)=>`<div class="wl-step"><div class="n">0${i+1}</div><b style="display:block;margin:8px 0 4px">${x[0]}</b><small class="muted">${x[1]}</small></div>`).join('')}</div>
+      <div class="mt">${UI.note('هذه نسخة عرض: الأسماء والأرقام والأسعار توضيحية، وما تدخله يبقى في متصفحك فقط. اسم المحل وشعاره وألوانه تُضبط من الإعدادات.','i')}</div></div></section>
+    <div class="wl-foot">${name} · نظام إدارة محل العريس العُماني · نسخة عرض تجريبية</div></div>`; },
+});
+
+/* ---------- الدخول ---------- */
 route({path:'/login', key:'login', title:'تسجيل الدخول', public:true, bare:true,
   render(){
-    const users=S.users;
-    return `<div class="demo">نموذج أولي تفاعلي — البيانات توضيحية ومحفوظة في متصفحك فقط</div>
+    const grp=(t,list)=>`<div class="faint small" style="margin:14px 0 6px">${t}</div><div class="rolepick">${list.map(u=>`<button onclick="Screens.login('${u.id}')" ${u.status!=='ACTIVE'?'style="opacity:.7"':''}><div class="av ${u.role==='SUPER_ADMIN'?'':'soft'}">${esc(u.name[0])}</div><div><b>${esc(u.name)} ${u.status==='SUSPENDED'?UI.badge('موقوف','b-bad'):u.status==='INVITED'?UI.badge('مدعو','b-warn'):''}</b><small style="font-family:var(--font)">${Auth.roleOf(u).n}</small></div></button>`).join('')}</div>`;
+    const U=S.users;
+    return `<div class="demo"><span class="demo-dot"></span>نسخة عرض تجريبية · جميع البيانات توضيحية <a href="#/welcome">عن النظام</a></div>
     <div class="login">
       <div class="art"><span class="orn">${ORN(520)}</span>
         <div class="row">${UI.logo(52)}<div><b style="font-size:18px">${UI.shopName()}</b><div style="color:var(--gold);font-size:12.5px">نظام إدارة محل العريس العُماني</div></div></div>
         <div><h2 style="font-size:30px;line-height:1.4;margin:0 0 10px">بيع وتأجير وطابور مصر وولاء…<br>في نظام واحد.</h2>
-          <p style="color:#CFC8B6;max-width:440px">يعمل بالكامل على خطة Firebase المجانية (Spark): لا اشتراكات ولا خوادم مدفوعة. كل عملية محمية بالصلاحيات وقواعد الأمان وسجل تدقيق.</p></div>
-        <div class="row wrap" style="gap:8px">${['نقطة البيع','الإيجارات','طابور موحّد FIFO','بطاقة ولاء 2+1','إقفال يومي إلزامي','متابعة المالك عن بُعد'].map(t=>`<span class="badge" style="background:rgba(199,166,107,.15);color:var(--gold)">${t}</span>`).join('')}</div>
+          <p style="color:#CFC8B6;max-width:440px">لكل موظف حساب مستقل وصلاحيات محددة، وكل عملية تصل لصاحب المحل فورًا.</p></div>
+        <div class="row wrap" style="gap:8px">${['نقطة البيع','الإيجار','طابور المصر','بطاقة الولاء','الإقفال اليومي','متابعة المالك'].map(t=>`<span class="badge" style="background:rgba(199,166,107,.15);color:var(--gold)">${t}</span>`).join('')}</div>
       </div>
       <div class="frm"><div>
-        <h2 style="margin:0 0 4px">تسجيل الدخول</h2><p class="muted" style="margin:0 0 18px">لكل موظف حساب مستقل. لا يوجد تسجيل عام للمالك.</p>
+        <a href="#/welcome" class="small muted" style="text-decoration:none">→ عن النظام</a>
+        <h2 style="margin:8px 0 4px">تسجيل الدخول</h2><p class="muted" style="margin:0 0 18px">أدخل بريدك وكلمة المرور.</p>
         <label class="f">البريد الإلكتروني</label><input class="inp ltr" id="lg-email" placeholder="name@example.com" style="margin-bottom:10px">
         <label class="f">كلمة المرور</label><input class="inp ltr" id="lg-pass" type="password" placeholder="••••••••" style="margin-bottom:12px">
         <button class="btn pri block" onclick="Screens.loginEmail()">دخول</button>
-        <div class="row" style="margin:8px 0 0;font-size:12.5px"><a href="javascript:UI.toast('في النظام الفعلي: رابط إعادة تعيين آمن يُرسل عبر Firebase Auth')">نسيت كلمة المرور؟</a><span class="sp"></span><a href="javascript:UI.toast('Google Sign-In متاح مجانًا في Firebase Auth — يُفعّل عند الإعداد')">الدخول عبر Google</a></div>
-        <div style="margin:22px 0 10px" class="row"><span style="flex:1;height:1px;background:var(--line)"></span><span class="faint small">دخول تجريبي سريع حسب الدور</span><span style="flex:1;height:1px;background:var(--line)"></span></div>
-        <div class="rolepick">${users.map(u=>`<button onclick="Screens.login('${u.id}')"><b>${esc(u.name)} ${u.status!=='ACTIVE'?UI.badge(u.status==='SUSPENDED'?'موقوف':'مدعو','b-bad'):''}</b><small>${Auth.roleOf(u).n} · ${u.role}</small></button>`).join('')}</div>
-        <div class="mt">${UI.note('جرّب الدخول بأدوار مختلفة: ستتغير القوائم والأزرار المتاحة. الحساب الموقوف يُرفض دخوله.')}</div>
-        <div class="row wrap mt" style="gap:6px"><span class="faint small">واجهات عامة:</span><a class="btn sm" href="#/queue/join">${ic('qr',14)}الانضمام للطابور</a><a class="btn sm" href="#/loyalty/card">${ic('star',14)}بطاقة الولاء</a><a class="btn sm" href="#/display/queue">${ic('tv',14)}شاشة التلفاز</a></div>
+        <div class="row" style="margin:8px 0 0;font-size:12.5px"><a href="javascript:UI.toast('يصل رابط إعادة تعيين كلمة المرور إلى البريد المسجّل')">نسيت كلمة المرور؟</a><span class="sp"></span><a href="javascript:UI.toast('الدخول عبر Google يُفعّل عند تشغيل النظام الفعلي')">الدخول عبر Google</a></div>
+        <div style="margin:22px 0 4px" class="row"><span style="flex:1;height:1px;background:var(--line)"></span><span class="faint small">أو ادخل مباشرة بحساب تجريبي</span><span style="flex:1;height:1px;background:var(--line)"></span></div>
+        ${grp('الإدارة',U.filter(u=>['SUPER_ADMIN','MANAGER','ACCOUNTANT'].includes(u.role)))}
+        ${grp('الموظفون',U.filter(u=>!['SUPER_ADMIN','MANAGER','ACCOUNTANT'].includes(u.role)))}
+        <div class="mt faint small">الحساب الموقوف يُرفض دخوله — جرّبه لترى.</div>
       </div></div>
     </div>`; },
 });
 const Screens = {
+  demo(uid, path){ if(!(Auth.me()&&Auth.me().id===uid)){ try{ D.login(uid); Store.save(); }catch(e){ return UI.toast(e.message,true); } } App.go(path); },
   login(uid){ try{ D.login(uid); Store.save(); const u=Auth.me(); location.hash = Auth.can('dashboard.view') ? '#/dashboard' : Auth.can('queue.view') ? '#/queue' : '#/attendance'; setTimeout(()=>UI.toast('مرحبًا '+u.name),50); }catch(e){ UI.toast(e.message,true); } },
   loginEmail(){ const e=$('#lg-email').value.trim().toLowerCase(); const u=S.users.find(x=>x.email===e); if(!e||!$('#lg-pass').value) return UI.toast('أدخل البريد وكلمة المرور',true); if(!u) return UI.toast('بيانات الدخول غير صحيحة',true); Screens.login(u.id); },
 };
@@ -100,7 +141,7 @@ route({path:'/dashboard', key:'dashboard', nav:true, group:'الرئيسية', i
     </div>`:''}
     <div class="grid g3">
       ${UI.card('المصففون الآن', stys.map(([u,s])=>{ const q=S.queue.find(q=>q.stylist===u&&['CALLED','IN_SERVICE'].includes(q.status)); return `<div class="list-row"><div class="av soft sm">${esc(Auth.name(u)[0])}</div><div class="sp"><b style="font-size:13px">${esc(Auth.name(u))}</b><div class="faint small">${q?(q.status==='CALLED'?'نادى ':'يخدم ')+`<span class="ticket">${q.t}</span>`:'—'}</div></div>${Screens.stBadge(s.status)}</div>`; }).join('') || UI.empty('لا يوجد مصففون'), `<a class="badge b-info" href="#/queue">${waiting} بالانتظار</a>`, false)}
-      ${UI.card('بانتظار موافقتك', pend.length? pend.slice(0,4).map(a=>`<div class="list-row"><div class="thumb" style="color:var(--warn)">${ic('shield',18)}</div><div class="sp"><b style="font-size:13px">${APPROVAL_TYPES[a.type].n}</b><div class="muted small">${esc(a.ref)} · ${esc(Auth.name(a.by))}${a.by===me.id?' (أنت)':''}</div></div><a class="btn sm" href="#/approvals">مراجعة</a></div>`).join('') : UI.empty('لا توجد طلبات معلّقة','check'), pend.length?UI.badge(pend.length,'b-warn'):'', false)}
+      ${UI.card('بانتظار موافقتك', pend.length? pend.slice(0,4).map(a=>`<div class="list-row"><div class="thumb" style="color:var(--warn)">${ic('shield',18)}</div><div class="sp"><b style="font-size:13px">${APPROVAL_TYPES[a.type].n}</b><div class="muted small">${esc(refLabel(a))} · ${esc(Auth.name(a.by))}${a.by===me.id?' (أنت)':''}</div></div><a class="btn sm" href="#/approvals">مراجعة</a></div>`).join('') : UI.empty('لا توجد طلبات معلّقة','check'), pend.length?UI.badge(pend.length,'b-warn'):'', false)}
       ${UI.card('تنبيهات', [
         ...overdue.map(r=>`<div class="list-row">${UI.badge('متأخر','b-bad')}<div class="sp small">${r.items.filter(i=>!i.returned).map(i=>esc(i.name)).join('، ')} <span class="mono faint">${r.no}</span><div class="muted">الإرجاع كان ${r.to}</div></div><a class="btn sm" href="#/rentals/returns">إرجاع</a></div>`),
         ...low.map(p=>`<div class="list-row">${UI.badge('مخزون','b-warn')}<div class="sp small">${esc(p.nameAr)} — متبقٍ <b class="num">${p.qty}</b><div class="muted">الحد الأدنى ${p.min}</div></div></div>`),
@@ -150,5 +191,5 @@ route({path:'/guide', key:'guide', nav:true, group:'الرئيسية', icon:'flo
         <div class="mt">${UI.note('بدون Blaze، بدون بطاقة ائتمان، بدون Cloud Functions أو Cloud Storage. الصور تُضغط في المتصفح وتُحفظ صغيرة داخل Firestore.','g')}</div>`)}
       ${UI.card('حدود الخطة المجانية (للشفافية)', `<ul style="margin:0;padding-inline-start:18px;line-height:1.9;font-size:13px"><li>Firestore: نحو 50,000 قراءة و20,000 كتابة يوميًا و1 GiB تخزين — كافية لمحل واحد مع تصميم موفّر.</li><li>الإشعارات والمتصفح مغلق تحتاج مُرسلًا موثوقًا: مُعطّلة حاليًا، والإشعارات داخل التطبيق تعمل.</li><li>Apple Wallet / Google Wallet / Live Activities: مُجهّزة كواجهات مستقبلية وتتطلب حسابات مطوّر — البديل المجاني بطاقة PWA.</li><li>رسائل SMS للتحقق مدفوعة — لا نستخدمها، ورقم الهاتف لا يُعتبر هوية موثّقة.</li><li>واتساب: روابط wa.me مجانية والإرسال يدوي من الموظف.</li><li><b>لا يوجد دفع إلكتروني إطلاقًا</b> (لا Stripe ولا PayPal ولا ثواني ولا Apple Pay/Google Pay): كل المبالغ تُستلم داخل المحل وتُسجّل يدويًا، ولا تُخزَّن أي بيانات بطاقات.</li><li><b>الإيجار داخلي فقط:</b> لا يحجز الزبون ولا يختار تواريخ عبر الموقع.</li></ul>`)}
     </div>
-    <div class="card mt"><div class="card-h"><h3>فهرس الشاشات (${ROUTES.filter(r=>r.nav||r.index).length})</h3></div>${UI.table('guide-idx',[{h:'الشاشة',v:r=>`<a href="#${r.path}">${r.title}</a>`},{h:'المسار',v:r=>`<span class="mono small">${r.path}</span>`},{h:'المجموعة',v:r=>r.group||'—'},{h:'الصلاحية',v:r=>r.public?UI.badge('عامة للزبون','b-info'):r.perm?`<code class="mono small">${[].concat(r.perm)[0]}</code>`:UI.badge('كل الموظفين','b-mute')},{h:'متاحة لك',v:r=>r.public||!r.perm||Auth.can(r.perm)?UI.badge('نعم','b-good'):UI.badge('لا','b-bad')}],ROUTES.filter(r=>r.nav||r.index),{size:60})}</div>`; },
+    <div class="card mt"><div class="card-h"><h3>فهرس الشاشات (${ROUTES.filter(r=>r.nav||r.index).length})</h3></div>${UI.table('guide-idx',[{h:'الشاشة',v:r=>`<a href="#${r.path}">${r.title}</a>`},...(Pres.on()?[]:[{h:'المسار',v:r=>`<span class="mono small">${r.path}</span>`}]),{h:'المجموعة',v:r=>r.group||'—'},{h:'من يستخدمها',v:r=>r.public?UI.badge('الزبون','b-info'):r.perm?esc(PERM_LABEL[[].concat(r.perm)[0]]||''):UI.badge('كل الموظفين','b-mute')},{h:'متاحة لك',v:r=>r.public||!r.perm||Auth.can(r.perm)?UI.badge('نعم','b-good'):UI.badge('لا','b-bad')}],ROUTES.filter(r=>r.nav||r.index),{size:60})}</div>`; },
 });
