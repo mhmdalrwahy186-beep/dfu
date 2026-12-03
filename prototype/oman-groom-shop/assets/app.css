@@ -425,3 +425,41 @@ tr.click:hover td{background:var(--surface-2)}
   .wl-feat{grid-template-columns:1fr 1fr}.wl-steps,.wl-roles{grid-template-columns:1fr}.wl-top .hide-m{display:none}
 }
 @media (max-width:520px){ .wl-feat{grid-template-columns:1fr} }
+
+/* قائمة جانبية مرتبة بمجموعات قابلة للطي */
+.nav-g{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:#cfc8b6;padding:9px 10px;border-radius:10px;cursor:pointer;font-size:13.5px;font-weight:500;margin-top:2px;text-align:start}
+.nav-g:hover{background:rgba(255,255,255,.05);color:#fff}
+.nav-g svg{opacity:.85}
+.nav-g.cur{color:#fff}
+.nav-g.cur>svg{color:var(--gold);opacity:1}
+.nav-g .chev{margin-inline-start:auto;display:grid;opacity:.5;transition:transform .2s}
+.nav-g .pill{margin-inline-start:auto}
+.nav-g .pill+.chev{margin-inline-start:6px}
+.nav-g.open .chev{transform:rotate(-90deg)}
+.nav-items{margin:2px 0 6px;margin-inline-start:19px;padding-inline-start:10px;border-inline-start:1px solid rgba(199,166,107,.18)}
+.nav-items[hidden]{display:none}
+.nav .nav-items a{font-size:13px;padding:6px 10px;color:#bdb6a6}
+.nav .nav-items a:hover{color:#fff}
+.nav .nav-items a.on{color:#fff;background:rgba(199,166,107,.16);box-shadow:inset -2px 0 0 var(--gold)}
+.brand{margin-bottom:10px}
+.menu-btn{display:none}
+.nav-scrim{display:none}
+@media (max-width:860px){
+  .mobile-nav{display:none!important}
+  aside.side{display:block;position:fixed;top:0;bottom:0;inset-inline-start:0;width:min(290px,84vw);height:100vh;z-index:47;transform:translateX(105%);transition:transform .25s ease;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  body.nav-open aside.side{transform:none}
+  body.nav-open .nav-scrim{display:block;position:fixed;inset:0;background:rgba(10,18,15,.45);z-index:46}
+  .menu-btn{display:grid}
+  .top{flex-wrap:nowrap;gap:8px;padding:10px 12px;position:sticky;top:0}
+  .top h1{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .top .sub,.user>div,.dayst,.theme-btn{display:none!important}
+  .top>div:nth-child(2){flex:1;min-width:0}
+  .helpbtn{margin-inline-start:0;padding:0;width:38px;height:38px;justify-content:center;border-radius:10px;flex:none}
+  .helpbtn .t{display:none}
+  .demo{font-size:11px}
+}
+@media (max-width:860px){
+  .toolbar input.inp:not([type=date]){flex:1 1 100%}
+  .toolbar{gap:6px}
+  .scan input::placeholder{font-size:12px}
+}

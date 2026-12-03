@@ -92,6 +92,8 @@ const ICONS = {
  eye:'<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/>',
  laptop:'<path d="M20 16V7a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9m16 0H4m16 0 1.28 2.55a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45L4 16"/>',
  ext:'<path d="M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>',
+ chev:'<path d="m15 18-6-6 6-6"/>',
+ menu:'<path d="M4 6h16M4 12h16M4 18h16"/>',
  refresh:'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
 };
 function hydrate(root=document){ $$('svg[data-i]',root).forEach(s=>{ if(s.dataset.done) return; s.setAttribute('viewBox','0 0 24 24'); s.setAttribute('fill','none'); s.setAttribute('stroke','currentColor'); s.setAttribute('stroke-width','1.8'); s.setAttribute('stroke-linecap','round'); s.setAttribute('stroke-linejoin','round'); s.innerHTML=ICONS[s.dataset.i]||''; s.dataset.done=1; }); }
@@ -218,28 +220,30 @@ const App = {
     <div class="shell">
       <aside class="side">
         <div class="brand">${UI.logo(42)}<div><b>${UI.shopName()}</b><small>${S.settings.shopName?'نظام الإدارة':'يُضاف الاسم والشعار من الإعدادات'}</small></div></div>
-        <nav class="nav">${groups.map(g=>`<div class="nav-h">${g.n}</div>`+g.items.map(x=>{const n=pill(x.key);return `<a href="#${x.path}" class="${r&&r.key===x.key?'on':''}">${ic(x.icon,17)}<span>${x.title}</span>${n?`<span class="pill">${n}</span>`:''}</a>`;}).join('')).join('')}<div class="nav-h">واجهات الزبون والمحل (تفتح في نافذة جديدة)</div>${pub.map(([p,i,t])=>`<a href="#${p}" target="_blank">${ic(i,17)}<span>${t}</span>${ic('ext',13)}</a>`).join('')}</nav>
+        <nav class="nav">${groups.map(g=>{ const cur=g.items.some(x=>r&&r.key===x.key); const open=cur||Nav.isOpen(g.n); const cnt=sum(g.items,x=>pill(x.key));
+          return `<button class="nav-g ${open?'open':''} ${cur?'cur':''}" onclick="Nav.toggle(this,'${g.n}')">${ic(GROUP_ICON[g.n]||'list',17)}<span>${g.n}</span>${cnt&&!open?`<span class="pill">${cnt}</span>`:''}<span class="chev">${ic('chev',14)}</span></button><div class="nav-items" ${open?'':'hidden'}>${g.items.map(x=>{const n=pill(x.key);return `<a href="#${x.path}" class="${r&&r.key===x.key?'on':''}" onclick="Nav.close()"><span>${x.title}</span>${n?`<span class="pill">${n}</span>`:''}</a>`;}).join('')}</div>`; }).join('')}
+          <button class="nav-g ${Nav.isOpen('pub')?'open':''}" onclick="Nav.toggle(this,'pub')">${ic('phone',17)}<span>واجهات الزبون والمحل</span><span class="chev">${ic('chev',14)}</span></button><div class="nav-items" ${Nav.isOpen('pub')?'':'hidden'}>${pub.map(([p,i,t])=>`<a href="#${p}" target="_blank"><span>${t}</span>${ic('ext',12)}</a>`).join('')}</div></nav>
       </aside>
       <main>
-        <div class="mobile-nav"><select onchange="App.go(this.value)">${groups.map(g=>`<optgroup label="${g.n}">${g.items.map(x=>`<option value="${x.path}" ${r&&r.key===x.key?'selected':''}>${x.title}</option>`).join('')}</optgroup>`).join('')}</select></div>
         <header class="top">
+          <button class="ibtn menu-btn" aria-label="القائمة" onclick="Nav.openDrawer()">${ic('menu')}</button>
           <div style="min-width:0"><h1>${r?r.title:''}</h1><div class="sub">${r&&r.sub?r.sub:''} ${Pres.on()?'':`<span class="route">${esc(App.path||'')}</span>`}</div></div>
-          ${r&&r.help?`<button class="helpbtn" onclick="Help.open()">${ic('help',16)}كيف تعمل هذه الشاشة؟</button>`:'<span class="sp"></span>'}
+          ${r&&r.help?`<button class="helpbtn" onclick="Help.open()" title="كيف تعمل هذه الشاشة؟">${ic('help',16)}<span class="t">كيف تعمل هذه الشاشة؟</span></button>`:'<span class="sp"></span>'}
           <span class="dayst">${dayB}</span>
-          <button class="ibtn" title="الوضع الداكن" onclick="App.theme()">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
+          <button class="ibtn theme-btn" title="الوضع الداكن" onclick="App.theme()">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon')}</button>
           ${true?`<a class="ibtn" href="#${Auth.can('owner.notifications.view')?'/owner/notifications':'/notifications'}" title="الإشعارات">${ic('bell')}${unread?`<span class="dot">${unread}</span>`:''}</a>`:''}
           <div class="user" onclick="App.userMenu()"><div class="av">${esc(me.name[0])}</div><div><b style="font-size:13px">${esc(me.name)}</b><small>${Auth.roleOf(me).n}${Pres.on()?'':' · '+me.role}</small></div></div>
         </header>
         <div id="view">${content}</div>
       </main>
-    </div>${App.overlays()}`;
-    hydrate();
+    </div><div class="nav-scrim" onclick="Nav.close()"></div>${App.overlays()}`;
+    document.body.classList.remove('nav-open'); hydrate();
   },
   theme(){ const h=document.documentElement; h.dataset.theme = h.dataset.theme==='dark'?'light':'dark'; LS.setItem('ogs-theme',h.dataset.theme); App.refresh(); },
   userMenu(){ const me=Auth.me(); UI.modal(UI.mh('الحساب الحالي', esc(me.email))+`<div class="mb2"><dl class="kv"><dt>الاسم</dt><dd>${esc(me.name)}</dd><dt>الدور</dt><dd>${Auth.roleOf(me).n}</dd><dt>الصلاحيات</dt><dd class="num">${Auth.perms(me).size} من ${ALL_PERMS.length}</dd>${Pres.on()?'':`<dt>معرّف الجهاز</dt><dd class="mono small">${esc(S.session.deviceId)}</dd>`}<dt>تسجيل خروج تلقائي</dt><dd>بعد ${S.settings.inactivityMinutes} دقيقة خمول</dd></dl>
     ${UI.note('للتجربة: سجّل خروجًا ثم ادخل بدور آخر لترى كيف تتغير القوائم والأزرار حسب صلاحيات كل موظف.')}
     <div class="row wrap mt" style="gap:8px"><button class="btn sm" onclick="Pres.toggle()">${ic('settings',14)}${Pres.on()?'إظهار التفاصيل التقنية (للمطوّرين)':'إخفاء التفاصيل التقنية'}</button><button class="btn sm" onclick="UI.confirm('إعادة ضبط البيانات التجريبية','سيتم حذف كل ما أدخلته والعودة للبيانات التوضيحية الأصلية.','إعادة الضبط',Store.reset,true)">${ic('refresh',14)}إعادة ضبط البيانات التجريبية</button></div></div>
-    <div class="mf"><a class="btn" href="#/attendance" onclick="UI.close()">${ic('clock',16)}الحضور</a><button class="btn pri" onclick="UI.close();Auth.logout()">${ic('logout',16)}تسجيل الخروج</button></div>`); },
+    <div class="mf"><button class="btn" onclick="UI.close();App.theme()">${ic(document.documentElement.dataset.theme==='dark'?'sun':'moon',16)}${document.documentElement.dataset.theme==='dark'?'الوضع الفاتح':'الوضع الداكن'}</button><a class="btn" href="#/attendance" onclick="UI.close()">${ic('clock',16)}الحضور</a><button class="btn pri" onclick="UI.close();Auth.logout()">${ic('logout',16)}تسجيل الخروج</button></div>`); },
 };
 Auth.logout = function(reason){ if(S.session){ D.log('AUTH_LOGOUT','user',S.session.uid, reason||''); } S.session=null; Store.save(); location.hash='#/login'; if(reason) setTimeout(()=>UI.toast(reason,true),100); };
 
@@ -250,6 +254,16 @@ const Ntf = {
   isRead(n, u=Auth.me()){ return !!S.notificationReadStates[n.id+'|'+u.id]; },
   mark(id){ const u=Auth.me(); const n=S.notifications.find(x=>x.id===id)||ERR('غير موجود'); if(!Ntf.vis(n,u)) ERR('غير مصرح'); if(n.recipientRole==='OWNER') Auth.need('owner.notifications.read'); S.notificationReadStates[id+'|'+u.id]=Core.now(); },
   markAll(ids){ const u=Auth.me(); ids.forEach(id=>{ const n=S.notifications.find(x=>x.id===id); if(n && !(n.recipientRole==='OWNER' && !Auth.can('owner.notifications.read'))) S.notificationReadStates[id+'|'+u.id]=Core.now(); }); },
+};
+
+/* القائمة الجانبية: مجموعات قابلة للطي + درج للجوال */
+const GROUP_ICON = {'الرئيسية':'dash','المالك':'store','المبيعات':'cart','الإيجار':'shirt','المخزون':'boxes','المصر والطابور':'scissors','الولاء والهدايا':'star','المالية':'wallet','الصندوق':'cash','التقارير':'chart','الموظفون':'users','الرقابة':'shield','النظام':'settings'};
+const Nav = {
+  set(){ try{ return new Set(JSON.parse(LS.getItem('ogs-nav')||'["الرئيسية"]')); }catch(e){ return new Set(['الرئيسية']); } },
+  isOpen(n){ return Nav.set().has(n); },
+  toggle(btn, n){ const st=Nav.set(); const items=btn.nextElementSibling; const open=items.hasAttribute('hidden'); if(open){ items.removeAttribute('hidden'); st.add(n); } else { items.setAttribute('hidden',''); st.delete(n); } btn.classList.toggle('open',open); LS.setItem('ogs-nav',JSON.stringify([...st])); },
+  openDrawer(){ document.body.classList.add('nav-open'); },
+  close(){ document.body.classList.remove('nav-open'); },
 };
 
 /* خروج تلقائي عند الخمول */
