@@ -121,7 +121,9 @@ function Find-Python {
         $c = Get-Command $cmd -ErrorAction SilentlyContinue
         if ($c) { $p = Test-Python $c.Source @(); if ($p) { $found += $p } }
     }
-    $dirs = @("$env:LOCALAPPDATA\Programs\Python", "$env:ProgramFiles", "${env:ProgramFiles(x86)}", "$BuildRoot")
+    $private = Join-Path $BuildRoot 'Python\python.exe'
+    if (Test-Path $private) { $p = Test-Python $private @(); if ($p) { $found += $p } }
+    $dirs = @("$env:LOCALAPPDATA\Programs\Python", "$env:ProgramFiles", "${env:ProgramFiles(x86)}")
     foreach ($d in $dirs) {
         if ($d -and (Test-Path $d)) {
             Get-ChildItem -Path $d -Filter 'Python3*' -Directory -ErrorAction SilentlyContinue | ForEach-Object {
@@ -135,19 +137,38 @@ function Find-Python {
     return $ranked | Select-Object -First 1
 }
 
+function Get-PythonDownload {
+    # Newest final Python 3.13 release on python.org; 3.12.10 if that cannot be determined.
+    try {
+        $html = (Invoke-WebRequest -Uri 'https://www.python.org/ftp/python/' -UseBasicParsing -TimeoutSec 60).Content
+        $versions = [regex]::Matches($html, 'href="(3\.13\.\d+)/"') | ForEach-Object { [version]$_.Groups[1].Value } |
+            Sort-Object -Descending -Unique
+        foreach ($v in ($versions | Select-Object -First 4)) {
+            $url = "https://www.python.org/ftp/python/$v/python-$v-amd64.exe"
+            try {
+                Invoke-WebRequest -Uri $url -Method Head -UseBasicParsing -TimeoutSec 30 | Out-Null
+                return [pscustomobject]@{ Version = "$v"; Url = $url }
+            } catch {}
+        }
+    } catch {}
+    return [pscustomobject]@{ Version = $PyVersionForDownload;
+        Url = "https://www.python.org/ftp/python/$PyVersionForDownload/python-$PyVersionForDownload-amd64.exe" }
+}
+
 function Install-PrivatePython {
-    $target = Join-Path $BuildRoot 'Python312'
+    $target = Join-Path $BuildRoot 'Python'
     $exe = Join-Path $target 'python.exe'
     if (Test-Path $exe) { $p = Test-Python $exe @(); if ($p) { return $p } }
-    $installer = Join-Path $BuildRoot "python-$PyVersionForDownload-amd64.exe"
-    Info "Downloading Python $PyVersionForDownload from python.org ..."
-    Get-File "https://www.python.org/ftp/python/$PyVersionForDownload/python-$PyVersionForDownload-amd64.exe" $installer
+    $dl = Get-PythonDownload
+    $installer = Join-Path $BuildRoot "python-$($dl.Version)-amd64.exe"
+    Info "Downloading Python $($dl.Version) from python.org ..."
+    Get-File $dl.Url $installer
     $sig = Get-AuthenticodeSignature $installer
     if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation') {
         throw 'The downloaded Python installer is not signed by the Python Software Foundation. Aborting.'
     }
     Info 'Installing Python for this user only (no admin rights needed) ...'
-    $setupArgs = @('/quiet', 'InstallAllUsers=0', "TargetDir=$target", 'PrependPath=0', 'Include_launcher=0',
+    $setupArgs = @('/quiet', 'InstallAllUsers=0', "TargetDir=`"$target`"", 'PrependPath=0', 'Include_launcher=0',
               'Include_test=0', 'Include_doc=0', 'Include_tcltk=1', 'Include_pip=1', 'Shortcuts=0',
               'AssociateFiles=0', 'CompileAll=0')
     $proc = Start-Process -FilePath $installer -ArgumentList $setupArgs -Wait -PassThru

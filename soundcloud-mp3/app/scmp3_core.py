@@ -414,6 +414,9 @@ class Downloader:
                 title = info.get("title") or title
                 self._emit("track", index=index, total=total, title=title)
                 stem = self.file_stem(index, total, info, numbered)
+                room = 240 - len(self.dest) - len(".mp3") - 1  # stay under Windows' 260-char path limit
+                if len(stem) > room:
+                    stem = stem[:max(room, 20)].rstrip(". ")
                 final_path = os.path.join(self.dest, stem + ".mp3")
                 if os.path.exists(final_path) and os.path.getsize(final_path) > 0:
                     return TrackResult(index, title, "exists", "Already in folder", final_path)
