@@ -468,6 +468,7 @@ class Downloader:
             try:
                 info = self.extract_track(entry)
                 title = info.get("title") or title
+                self._log(f"track {index} permission: {info.get(PERM_KEY)}")
                 self._emit("track", index=index, total=total, title=title)
                 stem = self.file_stem(index, total, info, numbered)
                 room = 240 - len(self.dest) - len(".mp3") - 1  # stay under Windows' 260-char path limit

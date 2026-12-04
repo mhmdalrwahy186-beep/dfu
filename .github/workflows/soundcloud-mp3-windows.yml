@@ -7,6 +7,11 @@ on:
     branches: ['claude/soundcloud-mp3-downloader-b4ov1l']
     paths: ['soundcloud-mp3/**', '.github/workflows/soundcloud-mp3-windows.yml']
   workflow_dispatch:
+    inputs:
+      test_url:
+        description: 'Extra SoundCloud link to test with the built EXE'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -77,6 +82,8 @@ jobs:
         if: matrix.name == 'existing-python'
         continue-on-error: true
         shell: powershell
+        env:
+          EXTRA_URL: ${{ github.event.inputs.test_url }}
         run: |
           $ErrorActionPreference = 'Continue'
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\SoundCloud MP3\SoundCloud MP3.exe'
@@ -86,6 +93,7 @@ jobs:
             'https://soundcloud.com/jaimemf/youtube-dl-test-video-a-y-baw',
             'https://soundcloud.com/the-concept-band/sets/the-royal-concept-ep'
           )
+          if ($env:EXTRA_URL) { $urls = @($env:EXTRA_URL) + $urls }
           New-Item -ItemType Directory -Force -Path live | Out-Null
           $i = 0
           foreach ($u in $urls) {
@@ -107,6 +115,7 @@ jobs:
               $art = [bool]($j.streams | Where-Object { $_.codec_type -eq 'video' })
               "$($_.Name): $($a.codec_name) $([int]$a.bit_rate/1000)kbps, artwork=$art, artist=$($j.format.tags.artist)"
             })
+            if ($i -eq 1 -and $env:EXTRA_URL) { Write-Host "::notice title=live $i log::$((($r.log | Select-Object -First 8) -join ' | ') -replace '[\r\n]', ' ')" }
             Write-Host "::notice title=live $i ($([int]$sw.Elapsed.TotalSeconds)s)::$u | $($r.total) track(s): $res | files: $($files.Count) | $probe"
           }
 
