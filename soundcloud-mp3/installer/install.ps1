@@ -223,7 +223,13 @@ function Test-FFmpeg($dir) {
 
 function Get-FFmpeg {
     $sources = @(
-        @{ Name = 'yt-dlp FFmpeg build';
+        @{ Name = 'yt-dlp FFmpeg build (LGPL)';
+           Zip  = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip';
+           Sums = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256' },
+        @{ Name = 'BtbN FFmpeg build (LGPL)';
+           Zip  = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip';
+           Sums = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256' },
+        @{ Name = 'yt-dlp FFmpeg build (GPL)';
            Zip  = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl-shared.zip';
            Sums = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256' },
         @{ Name = 'gyan.dev FFmpeg essentials build';
@@ -277,9 +283,22 @@ $work = Join-Path $BuildRoot 'work'
 $dist = Join-Path $BuildRoot 'dist'
 $src  = Join-Path $BuildRoot 'src'
 foreach ($d in $work, $dist, $src) { if (Test-Path $d) { Remove-Item -Recurse -Force $d } }
-New-Item -ItemType Directory -Force -Path $src | Out-Null
+New-Item -ItemType Directory -Force -Path $src, $work | Out-Null
 Copy-Item -Path (Join-Path $AppSrc '*') -Destination $src -Recurse
 Invoke-Checked $vpy @((Join-Path $src 'make_icon.py'), $src) 'Creating the icon'
+# FFmpeg goes into the EXE as one compressed zip; the app unpacks it once on first use.
+$packFF = "import hashlib, os, sys, zipfile`n" +
+    "src, out = sys.argv[1], sys.argv[2]`n" +
+    "h = hashlib.sha256()`n" +
+    "with zipfile.ZipFile(os.path.join(out, 'ffmpeg.zip'), 'w', zipfile.ZIP_LZMA) as z:`n" +
+    "    for n in sorted(os.listdir(src)):`n" +
+    "        p = os.path.join(src, n); z.write(p, n); h.update(n.encode()); h.update(open(p, 'rb').read())`n" +
+    "open(os.path.join(out, 'ffmpeg.id'), 'w').write(h.hexdigest()[:16])`n"
+Set-Content -Path (Join-Path $work 'pack_ffmpeg.py') -Value $packFF -Encoding ASCII
+Invoke-Checked $vpy @((Join-Path $work 'pack_ffmpeg.py'), $ffDir, $src) 'Packing FFmpeg'
+$ffSize = (Get-ChildItem $ffDir | Measure-Object -Sum Length).Sum / 1MB
+$zipSize = (Get-Item (Join-Path $src 'ffmpeg.zip')).Length / 1MB
+Info ("FFmpeg: {0:N0} MB, packed to {1:N0} MB" -f $ffSize, $zipSize)
 
 $pyiArgs = @('-m', 'PyInstaller', '--noconfirm', '--clean', '--log-level', 'WARN',
     '--onefile', '--windowed', '--name', $AppName,
@@ -287,7 +306,8 @@ $pyiArgs = @('-m', 'PyInstaller', '--noconfirm', '--clean', '--log-level', 'WARN
     '--version-file', (Join-Path $src 'version_info.txt'),
     '--add-data', ((Join-Path $src 'icon.ico') + ';.'),
     '--add-data', ((Join-Path $src 'icon.png') + ';.'),
-    '--add-binary', ((Join-Path $ffDir '*') + ';ffmpeg'),
+    '--add-data', ((Join-Path $src 'ffmpeg.zip') + ';.'),
+    '--add-data', ((Join-Path $src 'ffmpeg.id') + ';.'),
     '--exclude-module', 'PIL', '--exclude-module', 'numpy',
     '--distpath', $dist, '--workpath', $work, '--specpath', $work,
     (Join-Path $src 'soundcloud_mp3.py'))

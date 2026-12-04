@@ -27,7 +27,7 @@ jobs:
             os: windows-2025
             flags: '-FreshPython'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Run the one-click installer
         shell: cmd
@@ -52,13 +52,15 @@ jobs:
           }
           $os = (Get-CimInstance Win32_OperatingSystem).Caption
           Write-Host "::notice title=${{ matrix.name }} install::OK on $os | EXE $sizeMB MB | $($vi.ProductName) $($vi.FileVersion) | shortcut OK | yt-dlp $($st.checks.yt_dlp) | Tk $($st.checks.tk) | startup s: $(($times | ForEach-Object { '{0:N1}' -f $_ }) -join ', ')"
-          Write-Host "::notice title=${{ matrix.name }} ffmpeg::$($st.checks.ffmpeg)"
+          $ffl = (Select-String -Path (Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\install-log.txt') -Pattern 'FFmpeg: .*packed|Checksum verified|FFmpeg build' | ForEach-Object { $_.Line.Trim() }) -join ' | '
+          Write-Host "::notice title=${{ matrix.name }} ffmpeg::$($st.checks.ffmpeg) | $ffl"
 
       - name: Offline pipeline tests on Windows (real yt-dlp + FFmpeg)
         shell: powershell
         run: |
           $env:SCMP3_FFMPEG_DIR = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\ffmpeg'
           $env:PYTHONIOENCODING = 'utf-8'
+          $ErrorActionPreference = 'Continue'
           $py = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\venv\Scripts\python.exe'
           $out = & $py -W ignore -m unittest discover -s soundcloud-mp3/tests -v 2>&1 | ForEach-Object { "$_" }
           $out | Write-Host
@@ -76,6 +78,7 @@ jobs:
         continue-on-error: true
         shell: powershell
         run: |
+          $ErrorActionPreference = 'Continue'
           $exe = Join-Path $env:LOCALAPPDATA 'Programs\SoundCloud MP3\SoundCloud MP3.exe'
           $ffprobe = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\ffmpeg\ffprobe.exe'
           $urls = @(
@@ -112,7 +115,10 @@ jobs:
         shell: powershell
         run: |
           $py = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\venv\Scripts\python.exe'
-          & $py soundcloud-mp3/tests/gui_screenshot.py screenshots
+          $ErrorActionPreference = 'Continue'
+          & $py soundcloud-mp3/tests/gui_screenshot.py screenshots 2>&1 | ForEach-Object { "$_" }
+          Write-Host "::notice title=${{ matrix.name }} screenshots::$((Get-ChildItem screenshots -Filter *.png -ErrorAction SilentlyContinue).Name -join ', ')"
+
 
       - name: Collect logs
         if: always()

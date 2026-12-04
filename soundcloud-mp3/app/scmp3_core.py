@@ -45,23 +45,79 @@ def resource_dir() -> str:
     return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
 
 
+def _ffmpeg_ok(d: str) -> bool:
+    exe = ".exe" if os.name == "nt" else ""
+    return bool(d) and os.path.isfile(os.path.join(d, "ffmpeg" + exe)) and os.path.isfile(
+        os.path.join(d, "ffprobe" + exe))
+
+
+def _cache_root() -> str:
+    base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".cache")
+    return os.path.join(base, "SoundCloudMP3")
+
+
+def _unpack_bundled_ffmpeg() -> str | None:
+    """The EXE carries FFmpeg as a zip; unpack it once into a per-user cache.
+
+    Unpacking on every launch would make the app slow to start, so the
+    extracted copy is reused until the EXE ships a different FFmpeg.
+    """
+    zip_path = os.path.join(resource_dir(), "ffmpeg.zip")
+    id_path = os.path.join(resource_dir(), "ffmpeg.id")
+    if not os.path.isfile(zip_path):
+        return None
+    try:
+        with open(id_path, encoding="ascii") as fh:
+            ident = fh.read().strip()[:16] or "default"
+    except OSError:
+        ident = str(os.path.getsize(zip_path))
+    root = _cache_root()
+    target = os.path.join(root, "ffmpeg-" + ident)
+    if _ffmpeg_ok(target) and os.path.isfile(os.path.join(target, ".complete")):
+        return target
+    import zipfile
+
+    os.makedirs(root, exist_ok=True)
+    staging = tempfile.mkdtemp(prefix="ffmpeg-tmp-", dir=root)
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            zf.extractall(staging)
+        open(os.path.join(staging, ".complete"), "w").close()
+        shutil.rmtree(target, ignore_errors=True)
+        try:
+            os.replace(staging, target)
+        except OSError:
+            if not _ffmpeg_ok(target):  # another instance may have won the race
+                raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    for old in glob.glob(os.path.join(root, "ffmpeg-*")):  # remove copies from older versions
+        if os.path.normcase(old) != os.path.normcase(target):
+            shutil.rmtree(old, ignore_errors=True)
+    return target if _ffmpeg_ok(target) else None
+
+
+_ffmpeg_lock = threading.Lock()
+
+
 def find_ffmpeg_dir() -> str | None:
     """Return the folder that holds ffmpeg(.exe) and ffprobe(.exe)."""
-    exe = ".exe" if os.name == "nt" else ""
-    candidates = [
-        os.path.join(resource_dir(), "ffmpeg"),
-        os.path.join(os.path.dirname(os.path.abspath(sys.argv[0] or ".")), "ffmpeg"),
-        os.environ.get("SCMP3_FFMPEG_DIR", ""),
-    ]
-    for d in candidates:
-        if d and os.path.isfile(os.path.join(d, "ffmpeg" + exe)) and os.path.isfile(
-            os.path.join(d, "ffprobe" + exe)
-        ):
-            return d
-    ff, fp = shutil.which("ffmpeg"), shutil.which("ffprobe")
-    if ff and fp and os.path.dirname(ff) == os.path.dirname(fp):
-        return os.path.dirname(ff)
-    return None
+    with _ffmpeg_lock:
+        for d in (os.environ.get("SCMP3_FFMPEG_DIR", ""),
+                  os.path.join(resource_dir(), "ffmpeg"),
+                  os.path.join(os.path.dirname(os.path.abspath(sys.argv[0] or ".")), "ffmpeg")):
+            if _ffmpeg_ok(d):
+                return d
+        try:
+            d = _unpack_bundled_ffmpeg()
+            if d:
+                return d
+        except Exception:
+            pass
+        ff, fp = shutil.which("ffmpeg"), shutil.which("ffprobe")
+        if ff and fp and os.path.dirname(ff) == os.path.dirname(fp):
+            return os.path.dirname(ff)
+        return None
 
 
 def hide_child_console_windows() -> None:
