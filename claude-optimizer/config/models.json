@@ -1,0 +1,9 @@
+{
+  "_comment": "Local model tiers. 'effectiveGB' = VRAM of the best discrete GPU (>= 6 GB), otherwise system RAM minus 8 GB (CPU inference). Candidates are tried in order; the first one Ollama can pull is used. Edit freely or pass -Model to override. Verify tags at https://ollama.com/library before changing.",
+  "tiers": [
+    { "name": "tiny",   "minGB": 0,  "contextLength": 32768, "candidates": ["qwen2.5-coder:3b", "qwen2.5-coder:1.5b"], "note": "Too small for agentic Claude Code work; use for quick questions via ccask only." },
+    { "name": "small",  "minGB": 6,  "contextLength": 32768, "candidates": ["qwen3:8b", "qwen2.5-coder:7b"], "note": "OK for simple edits, boilerplate, explanations." },
+    { "name": "medium", "minGB": 10, "contextLength": 32768, "candidates": ["gpt-oss:20b", "qwen3:14b", "qwen2.5-coder:14b"], "note": "Good tool calling; usable for small multi-file tasks." },
+    { "name": "large",  "minGB": 22, "contextLength": 65536, "candidates": ["qwen3-coder:30b", "devstral:24b", "gpt-oss:20b"], "note": "Best free local option for Claude Code; MoE models also run acceptably on CPU with 32+ GB RAM." }
+  ]
+}
