@@ -11,3 +11,5 @@ next-env.d.ts
 .DS_Store
 .vercel
 supabase/.temp
+__pycache__/
+*.pyc

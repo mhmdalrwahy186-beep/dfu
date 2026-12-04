@@ -1,0 +1,141 @@
+name: soundcloud-mp3-windows
+
+# Builds and tests the SoundCloud MP3 app on real Windows machines by running
+# the same one-click installer a user runs.
+on:
+  push:
+    branches: ['claude/soundcloud-mp3-downloader-b4ov1l']
+    paths: ['soundcloud-mp3/**', '.github/workflows/soundcloud-mp3-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: existing-python
+            os: windows-2022
+            flags: ''
+          - name: fresh-python
+            os: windows-2025
+            flags: '-FreshPython'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the one-click installer
+        shell: cmd
+        run: call "soundcloud-mp3\Install SoundCloud MP3.bat" -Quiet ${{ matrix.flags }}
+
+      - name: Verify the install and shortcut
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\SoundCloud MP3\SoundCloud MP3.exe'
+          if (-not (Test-Path $exe)) { throw 'EXE missing' }
+          $lnkPath = Join-Path ([Environment]::GetFolderPath('Desktop')) 'SoundCloud MP3.lnk'
+          if (-not (Test-Path $lnkPath)) { throw 'Desktop shortcut missing' }
+          $lnk = (New-Object -ComObject WScript.Shell).CreateShortcut($lnkPath)
+          if ($lnk.TargetPath -ne $exe) { throw "Shortcut points to $($lnk.TargetPath)" }
+          $vi = (Get-Item $exe).VersionInfo
+          $sizeMB = [math]::Round((Get-Item $exe).Length / 1MB, 1)
+          $st = Get-Content -Raw -Encoding UTF8 (Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\selftest.json') | ConvertFrom-Json
+          # Cold start timing of the standalone EXE (unpacks itself, checks FFmpeg + Tk)
+          $times = foreach ($i in 1..3) {
+            $r = Join-Path $env:TEMP "st$i.json"
+            (Measure-Command { Start-Process -FilePath $exe -ArgumentList @('--selftest', $r) -Wait }).TotalSeconds
+          }
+          $os = (Get-CimInstance Win32_OperatingSystem).Caption
+          Write-Host "::notice title=${{ matrix.name }} install::OK on $os | EXE $sizeMB MB | $($vi.ProductName) $($vi.FileVersion) | shortcut OK | yt-dlp $($st.checks.yt_dlp) | Tk $($st.checks.tk) | startup s: $(($times | ForEach-Object { '{0:N1}' -f $_ }) -join ', ')"
+          Write-Host "::notice title=${{ matrix.name }} ffmpeg::$($st.checks.ffmpeg)"
+
+      - name: Offline pipeline tests on Windows (real yt-dlp + FFmpeg)
+        shell: powershell
+        run: |
+          $env:SCMP3_FFMPEG_DIR = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\ffmpeg'
+          $env:PYTHONIOENCODING = 'utf-8'
+          $py = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\venv\Scripts\python.exe'
+          $out = & $py -W ignore -m unittest discover -s soundcloud-mp3/tests -v 2>&1 | ForEach-Object { "$_" }
+          $out | Write-Host
+          $last = ($out | Where-Object { $_ -match '^(OK|FAILED)' } | Select-Object -Last 1)
+          $ran = ($out | Where-Object { $_ -match '^Ran ' } | Select-Object -Last 1)
+          if ($last -notmatch '^OK') {
+            $fails = ($out | Where-Object { $_ -match '^(FAIL|ERROR):|Error:' } | Select-Object -First 6) -join ' || '
+            Write-Host "::error title=${{ matrix.name }} unit tests::$ran $last $fails"
+            exit 1
+          }
+          Write-Host "::notice title=${{ matrix.name }} unit tests::$ran $last"
+
+      - name: Live SoundCloud test with the built EXE
+        if: matrix.name == 'existing-python'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $exe = Join-Path $env:LOCALAPPDATA 'Programs\SoundCloud MP3\SoundCloud MP3.exe'
+          $ffprobe = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\ffmpeg\ffprobe.exe'
+          $urls = @(
+            'https://soundcloud.com/the80m/the-following',
+            'https://soundcloud.com/jaimemf/youtube-dl-test-video-a-y-baw',
+            'https://soundcloud.com/the-concept-band/sets/the-royal-concept-ep'
+          )
+          New-Item -ItemType Directory -Force -Path live | Out-Null
+          $i = 0
+          foreach ($u in $urls) {
+            $i++
+            $dest = Join-Path $PWD "live\out$i"; $rep = Join-Path $PWD "live\report$i.json"
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            Start-Process -FilePath $exe -ArgumentList @('--cli', $u, $dest, $rep) -Wait
+            $sw.Stop()
+            if (-not (Test-Path $rep)) { Write-Host "::warning title=live $i::no report for $u"; continue }
+            $r = Get-Content -Raw -Encoding UTF8 $rep | ConvertFrom-Json
+            Get-Content -Raw -Encoding UTF8 $rep | Write-Host
+            if (-not $r.ok) { Write-Host "::warning title=live $i::$u -> $($r.error -replace "`r?`n", ' ')"; continue }
+            $res = ($r.results | ForEach-Object { "#$($_.index) $($_.status)$(if ($_.reason) { ' (' + $_.reason + ')' })" }) -join '; '
+            $files = Get-ChildItem $dest -Filter *.mp3
+            $probe = ($files | Select-Object -First 1 | ForEach-Object {
+              $j = & $ffprobe -v error -print_format json -show_format -show_streams $_.FullName | ConvertFrom-Json
+              $a = $j.streams | Where-Object { $_.codec_type -eq 'audio' } | Select-Object -First 1
+              $art = [bool]($j.streams | Where-Object { $_.codec_type -eq 'video' })
+              "$($_.Name): $($a.codec_name) $([int]$a.bit_rate/1000)kbps, artwork=$art, artist=$($j.format.tags.artist)"
+            })
+            Write-Host "::notice title=live $i ($([int]$sw.Elapsed.TotalSeconds)s)::$u | $($r.total) track(s): $res | files: $($files.Count) | $probe"
+          }
+
+      - name: GUI screenshots
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $py = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\venv\Scripts\python.exe'
+          & $py soundcloud-mp3/tests/gui_screenshot.py screenshots
+
+      - name: Collect logs
+        if: always()
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force -Path logs | Out-Null
+          Copy-Item (Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\install-log.txt') logs -ErrorAction SilentlyContinue
+          Copy-Item (Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\selftest.json') logs -ErrorAction SilentlyContinue
+          Copy-Item live\*.json logs -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item (Join-Path $env:LOCALAPPDATA 'Programs\SoundCloud MP3\SoundCloud MP3.exe') dist -ErrorAction SilentlyContinue
+          $log = Join-Path $env:LOCALAPPDATA 'SoundCloudMP3-build\install-log.txt'
+          if (Test-Path $log) {
+            $tail = (Get-Content $log | Where-Object { $_ -match 'FAILED|failed|Error|==>' } | Select-Object -Last 8) -join ' || '
+            Write-Host "::notice title=${{ matrix.name }} install log::$tail"
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: soundcloud-mp3-${{ matrix.name }}
+          path: |
+            dist
+            logs
+            screenshots
+          if-no-files-found: warn

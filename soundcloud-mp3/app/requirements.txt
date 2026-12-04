@@ -1,0 +1,4 @@
+# Build-time requirements (installed into a private environment by the installer)
+yt-dlp[default]>=2026.11.23
+pyinstaller>=6.11
+pillow>=10.0
