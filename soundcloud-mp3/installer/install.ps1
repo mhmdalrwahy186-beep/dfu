@@ -223,9 +223,6 @@ function Test-FFmpeg($dir) {
 
 function Get-FFmpeg {
     $sources = @(
-        @{ Name = 'yt-dlp FFmpeg build (LGPL)';
-           Zip  = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip';
-           Sums = 'https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256' },
         @{ Name = 'BtbN FFmpeg build (LGPL)';
            Zip  = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-lgpl-shared.zip';
            Sums = 'https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/checksums.sha256' },
