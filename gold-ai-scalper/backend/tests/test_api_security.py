@@ -245,3 +245,37 @@ def test_no_trade_execution_code_anywhere():
         if EXECUTION_PATTERNS.search(path.read_text(encoding="utf-8")):
             offenders.append(str(path))
     assert offenders == []
+
+
+def test_throttles_do_not_drop_first_event_shortly_after_boot(monkeypatch, tmp_db):
+    """time.monotonic() counts from machine boot; a fresh machine (e.g. a CI runner)
+    may report < 60 s. The first snapshot / request must never be throttled."""
+    import asyncio
+    import time
+
+    monkeypatch.setattr(time, "monotonic", lambda: 10.0)
+    fs = FirestoreSync(FakeFirestore(), QuotaGuard(100, 100))
+    assert fs.snapshot({"bid": 1})
+    assert not fs.snapshot({"bid": 2})  # second one inside the interval is throttled
+
+    from app.news.adapters.base import BaseAdapter
+
+    slept = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+
+    monkeypatch.setattr(asyncio, "sleep", fake_sleep)
+    bot = TelegramBot("1:A", [], tmp_db, httpx.AsyncClient())
+    asyncio.run(bot._throttle("chat"))
+    a = BaseAdapter(httpx.AsyncClient())
+
+    class R:
+        status_code = 200
+
+    async def fake_get(url, params=None):
+        return R()
+
+    a.client.get = fake_get
+    asyncio.run(a.polite_get("https://example.invalid", min_gap=6.0))
+    assert slept == []

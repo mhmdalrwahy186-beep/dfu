@@ -48,8 +48,8 @@ class TelegramBot:
 
     async def _throttle(self, chat_id: str) -> None:
         now = time.monotonic()
-        last = self._last_sent.get(chat_id, 0)
-        if now - last < 1.05:
+        last = self._last_sent.get(chat_id)
+        if last is not None and now - last < 1.05:
             await asyncio.sleep(1.05 - (now - last))
         self._global = [t for t in self._global if time.monotonic() - t < 1]
         if len(self._global) >= 25:

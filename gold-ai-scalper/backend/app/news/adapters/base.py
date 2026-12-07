@@ -44,7 +44,7 @@ class BaseAdapter:
     def __init__(self, client: httpx.AsyncClient | None = None):
         self.client = client or make_client()
         self.state = AdapterState()
-        self._last_request = 0.0
+        self._last_request: float | None = None
 
     @property
     def source(self) -> Source | None:
@@ -60,8 +60,8 @@ class BaseAdapter:
         return (now - self.state.last_run).total_seconds() >= self.min_interval_s
 
     async def polite_get(self, url: str, params: dict | None = None, min_gap: float = 1.0) -> httpx.Response:
-        gap = time.monotonic() - self._last_request
-        if gap < min_gap:
+        gap = None if self._last_request is None else time.monotonic() - self._last_request
+        if gap is not None and gap < min_gap:
             await asyncio.sleep(min_gap - gap)
         self._last_request = time.monotonic()
         return await self.client.get(url, params=params)

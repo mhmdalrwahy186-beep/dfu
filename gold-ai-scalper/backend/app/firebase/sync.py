@@ -97,7 +97,7 @@ class FirestoreSync:
         self.enabled = enabled and client is not None
         self.errors = 0
         self.last_error: str | None = None
-        self._last_snapshot = 0.0
+        self._last_snapshot: float | None = None  # monotonic() starts at boot, so never assume 0 is 'long ago'
 
     @classmethod
     def from_settings(cls, settings) -> "FirestoreSync":
@@ -135,7 +135,7 @@ class FirestoreSync:
     def snapshot(self, data: dict, min_interval_s: float = 60) -> bool:
         import time
 
-        if time.monotonic() - self._last_snapshot < min_interval_s:
+        if self._last_snapshot is not None and time.monotonic() - self._last_snapshot < min_interval_s:
             return False
         self._last_snapshot = time.monotonic()
         return self._set("market_snapshots", "latest", data, priority="low")
