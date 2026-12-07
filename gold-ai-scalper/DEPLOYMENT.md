@@ -20,6 +20,7 @@ served by Firebase Hosting (Spark plan) or locally, and alerts go through the fr
   User=gold
   ```
 * **Docker (macOS/Linux):** `docker compose up -d --build`. Use `PROVIDER_ORDER=mt5_bridge` or `oanda`.
+* **Linux server with your broker's MT5 (no PC needed):** `sudo bash gold-ai-scalper/deploy/linux/install.sh` installs MT5 under Wine on a virtual display, the read-only bridge as a systemd service, the app in Docker (localhost only) and Tailscale for private phone access. Step-by-step Arabic guide: [deploy/linux/README_AR.md](deploy/linux/README_AR.md). Running the MetaTrader5 Python package under Wine is community-proven but not officially supported by MetaQuotes.
 
 Without power, internet or a running process, nothing is analysed and nothing is sent. The
 System Health page and Telegram alerts report data outages.

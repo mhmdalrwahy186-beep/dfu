@@ -95,6 +95,22 @@ jobs:
         continue-on-error: true
         run: npm audit --omit=dev
 
+  deploy-scripts:
+    name: Deployment scripts lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: gold-ai-scalper
+    steps:
+      - uses: actions/checkout@v4
+      - name: ShellCheck install script
+        run: shellcheck -S warning deploy/linux/install.sh
+      - name: Validate server compose file
+        run: |
+          touch .env
+          docker compose -f deploy/linux/docker-compose.yml config -q
+
   docker:
     name: Docker images build
     runs-on: ubuntu-latest

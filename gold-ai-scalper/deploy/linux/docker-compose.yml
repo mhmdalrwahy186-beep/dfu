@@ -1,0 +1,25 @@
+# Server deployment (Linux). Run from gold-ai-scalper/:
+#   docker compose -f deploy/linux/docker-compose.yml up -d --build
+# Host networking so the backend can reach the MT5 bridge on 127.0.0.1:8787.
+# Nothing listens on a public interface: API on 127.0.0.1:8000, dashboard on
+# 127.0.0.1:8080 (published to your phone privately with `tailscale serve`).
+services:
+  backend:
+    build: ../../backend
+    env_file: ../../.env
+    environment:
+      - DATA_DIR=/app/data
+    command: ["uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000"]
+    network_mode: host
+    volumes:
+      - gold-data:/app/data
+    restart: unless-stopped
+  web:
+    build: ../../frontend
+    network_mode: host
+    volumes:
+      - ./nginx-host.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [backend]
+    restart: unless-stopped
+volumes:
+  gold-data:
