@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/* Black & gold design tokens. Light mode swaps the surface palette only. */
+@theme {
+  --color-gold-50: #fbf6e6;
+  --color-gold-200: #f3d77a;
+  --color-gold-400: #e0bd4f;
+  --color-gold-500: #d4af37;
+  --color-gold-600: #b8932a;
+  --color-gold-700: #8c6f1f;
+  --font-sans: "Inter", "Segoe UI", "Noto Sans Arabic", "Tahoma", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+}
+
+:root {
+  --bg: #0b0b0d;
+  --surface: #131316;
+  --surface-2: #1b1b20;
+  --border: #2a2a31;
+  --text: #ece9e1;
+  --muted: #9b978c;
+  --up: #22c55e;
+  --down: #ef4444;
+  color-scheme: dark;
+}
+:root.light {
+  --bg: #f7f5ef;
+  --surface: #ffffff;
+  --surface-2: #f1eee5;
+  --border: #e2ddcf;
+  --text: #1c1a15;
+  --muted: #6b665a;
+  --up: #15803d;
+  --down: #b91c1c;
+  color-scheme: light;
+}
+
+html, body, #root { height: 100%; }
+body { background: var(--bg); color: var(--text); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; direction: ltr; unicode-bidi: isolate; }
+.surface { background: var(--surface); border: 1px solid var(--border); }
+.surface-2 { background: var(--surface-2); }
+.muted { color: var(--muted); }
+.up { color: var(--up); }
+.down { color: var(--down); }
+.border-theme { border-color: var(--border); }
+.gold-text { color: var(--color-gold-500); }
+.input { background: var(--surface-2); border: 1px solid var(--border); border-radius: 0.5rem; padding: 0.45rem 0.7rem; color: var(--text); width: 100%; }
+.input:focus { outline: 2px solid var(--color-gold-500); outline-offset: 1px; }
+table.data { width: 100%; font-size: 0.875rem; }
+table.data th { text-align: start; color: var(--muted); font-weight: 500; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+table.data td { padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+table.data tr:hover td { background: var(--surface-2); }
+.scroll-x { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

@@ -1,0 +1,48 @@
+rules_version = '2';
+// GOLD AI SCALPER — Firestore Security Rules
+// * The local backend writes with the Admin SDK (service account), which bypasses
+//   these rules. Browsers can only READ, and only with a role custom claim.
+// * Set roles with:  python -m scripts.set_role <uid> admin|viewer  (backend/scripts)
+// * Everything not matched below is denied.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function role() { return signedIn() ? request.auth.token.get('role', '') : ''; }
+    function isViewer() { return role() in ['viewer', 'admin']; }
+    function isAdmin() { return role() == 'admin'; }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      // users may only change their own display preferences
+      allow update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['language', 'theme'])
+        && request.resource.data.get('language', 'en') in ['en', 'ar']
+        && request.resource.data.get('theme', 'dark') in ['dark', 'light'];
+      allow create, delete: if false;
+    }
+
+    // Dashboard mirror (read-only for authorised users)
+    match /signals/{id} { allow read: if isViewer(); allow write: if false; }
+    match /signal_updates/{id} { allow read: if isViewer(); allow write: if false; }
+    match /market_snapshots/{id} { allow read: if isViewer(); allow write: if false; }
+    match /news_articles/{id} { allow read: if isViewer(); allow write: if false; }
+    match /news_sources/{id} { allow read: if isViewer(); allow write: if false; }
+    match /economic_events/{id} { allow read: if isViewer(); allow write: if false; }
+    match /strategies/{id} { allow read: if isViewer(); allow write: if false; }
+    match /strategy_results/{id} { allow read: if isViewer(); allow write: if false; }
+    match /backtests/{id} { allow read: if isViewer(); allow write: if false; }
+    match /model_versions/{id} { allow read: if isViewer(); allow write: if false; }
+    match /daily_reports/{id} { allow read: if isViewer(); allow write: if false; }
+    match /weekly_reports/{id} { allow read: if isViewer(); allow write: if false; }
+    match /settings/system_status { allow read: if isViewer(); allow write: if false; }
+
+    // Admin-only collections
+    match /settings/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /paper_trades/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /system_logs/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /notification_logs/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /audit_logs/{id} { allow read: if isAdmin(); allow write: if false; }
+
+    match /{document=**} { allow read, write: if false; }
+  }
+}

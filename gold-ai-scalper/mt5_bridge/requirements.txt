@@ -1,0 +1,7 @@
+# Windows only (the official MetaTrader5 package ships Windows wheels only)
+MetaTrader5>=5.0.45
+fastapi>=0.115
+uvicorn>=0.30
+pandas>=2.2
+numpy>=1.26
+pydantic-settings>=2.4
