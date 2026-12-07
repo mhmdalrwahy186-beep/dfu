@@ -5,9 +5,10 @@
 *service-account*.json
 *firebase-adminsdk*.json
 firebase/.firebaserc
-# runtime data (databases, models, reports, backups)
-backend/data/
-data/
+# runtime data (databases, models, reports, backups) — anchored so source
+# packages named "data" (backend/app/data/) are NOT ignored
+/backend/data/
+/data/
 *.db
 *.db-wal
 *.db-shm
