@@ -1,0 +1,21 @@
+# Local stack for macOS / Linux (or Windows without native MT5).
+# Market data must come from the Windows MT5 bridge (mt5_bridge/) or OANDA practice:
+#   PROVIDER_ORDER=mt5_bridge,oanda  in .env
+services:
+  backend:
+    build: ./backend
+    env_file: .env
+    environment:
+      - DATA_DIR=/app/data
+    volumes:
+      - gold-data:/app/data
+      # - /absolute/path/firebase-service-account.json:/run/secrets/firebase.json:ro
+    restart: unless-stopped
+  web:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"   # bind to localhost; use a tunnel/reverse proxy with TLS for remote access
+    depends_on: [backend]
+    restart: unless-stopped
+volumes:
+  gold-data:
